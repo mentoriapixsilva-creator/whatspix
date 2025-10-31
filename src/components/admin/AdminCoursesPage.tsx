@@ -230,6 +230,11 @@ export const AdminCoursesPage = () => {
     setShowEditModuleModal(true);
   };
 
+  const openCreateLessonModal = (module: Module) => {
+    setSelectedModule(module);
+    setShowCreateLessonModal(true);
+  };
+
   const addMaterial = () => {
     setNewLesson({
       ...newLesson,
@@ -388,8 +393,7 @@ export const AdminCoursesPage = () => {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedModule(module);
-                                setShowCreateLessonModal(true);
+                                openCreateLessonModal(module);
                               }}
                               className="bg-blue-600 text-white px-3 py-1 rounded-lg hover:bg-blue-700 transition text-sm"
                             >
@@ -462,6 +466,17 @@ export const AdminCoursesPage = () => {
                                 </div>
                               </div>
                             ))}
+                            
+                            {/* Adicionar Aula dentro do módulo expandido */}
+                            <div className="p-4 border-t border-gray-100">
+                              <button
+                                onClick={() => openCreateLessonModal(module)}
+                                className="w-full flex items-center justify-center gap-2 bg-blue-50 text-blue-600 px-4 py-3 rounded-lg hover:bg-blue-100 transition"
+                              >
+                                <Plus size={16} />
+                                Adicionar Aula
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
