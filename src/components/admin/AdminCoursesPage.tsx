@@ -1,4 +1,3 @@
-Módulos > Aulas.">
 import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Eye, EyeOff, Search, Filter, X, ChevronDown, ChevronRight, Video, FileText, Link, Upload, Image as ImageIcon } from 'lucide-react';
 import { loadSharedCourses, SharedCourse, saveAdminCourses } from '../../services/dataService';
@@ -33,7 +32,7 @@ export const AdminCoursesPage = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateModuleModal, setShowCreateModuleModal] = useState(false);
-  const [showEditModuleModal, setShowEditModuleModal] = useState(false);
+  const [showEditModuleModal, setShowEditModal] = useState(false);
   const [showCreateLessonModal, setShowCreateLessonModal] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<SharedCourse | null>(null);
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
