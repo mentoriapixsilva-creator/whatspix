@@ -22,13 +22,13 @@ export const Layout = ({ children }: LayoutProps) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#e5ddd5] to-[#f0f0f0] pb-20 md:pb-0 flex">
-      {/* Sidebar - Desktop */}
-      <div className="hidden md:block">
+      {/* Sidebar - Desktop FIXA */}
+      <div className="hidden md:block fixed left-0 top-0 h-full z-30">
         <WhatsAppSidebar />
       </div>
 
       {/* Conteúdo Principal */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 md:ml-80">
         {/* Header Mobile - Simplificado */}
         <header className="bg-[#075e54] text-white shadow-lg sticky top-0 z-40 md:hidden">
           <div className="px-4 py-3">

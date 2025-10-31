@@ -77,7 +77,7 @@ export const AdminLayout = ({ children }: AdminLayoutProps) => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-gray-50">
       {/* Mobile Menu Button */}
       <div className="lg:hidden fixed top-4 left-4 z-50">
         <button
@@ -88,8 +88,8 @@ export const AdminLayout = ({ children }: AdminLayoutProps) => {
         </button>
       </div>
 
-      {/* Sidebar */}
-      <div className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:inset-0 ${
+      {/* Sidebar - FIXA */}
+      <div className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:inset-0 lg:fixed lg:top-0 lg:left-0 lg:h-full ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       }`}>
         <div className="flex flex-col h-full">
@@ -164,7 +164,7 @@ export const AdminLayout = ({ children }: AdminLayoutProps) => {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 lg:ml-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:ml-64">
         {/* Top Bar */}
         <div className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
           <div className="px-6 py-4">

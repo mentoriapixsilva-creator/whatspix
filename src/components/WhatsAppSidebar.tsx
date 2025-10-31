@@ -105,9 +105,9 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
   };
 
   return (
-    <div className="hidden md:flex flex-col w-80 bg-[#f0f2f5] border-r border-gray-200 h-screen">
+    <div className="w-80 bg-[#f0f2f5] border-r border-gray-200 h-screen flex flex-col">
       {/* Header da Sidebar */}
-      <div className="bg-[#075e54] text-white p-4">
+      <div className="bg-[#075e54] text-white p-4 flex-shrink-0">
         <div className="flex items-center gap-3">
           <img
             src="https://img.freepik.com/vetores-premium/icone-do-whatsapp-rede-social-para-mensagens-editorial-ilustracao-vetorial-vinnytsia-ucrania-9-de-junho-de-2022_350225-70.jpg?semt=ais_hybrid&w=740&q=80"
@@ -191,7 +191,7 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
       </div>
 
       {/* Footer da Sidebar */}
-      <div className="p-4 border-t border-gray-200 bg-gray-50">
+      <div className="p-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
         <div className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors">
           <div className="w-8 h-8 bg-gray-400 rounded-full flex items-center justify-center">
             <User size={16} className="text-white" />
