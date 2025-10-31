@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ShoppingCart, Star, Clock, Users, CheckCircle, ExternalLink, Zap, Shield, Award } from 'lucide-react';
 
 export const LojaPage = () => {

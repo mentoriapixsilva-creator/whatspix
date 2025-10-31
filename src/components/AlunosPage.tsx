@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Users, TrendingUp, Award, Star, MessageCircle, Play, Calendar, Quote, Video, ThumbsUp } from 'lucide-react';
 
 export const AlunosPage = () => {
