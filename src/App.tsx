@@ -1,8 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { Layout } from './components/Layout';
-import { Auth } from './components/Auth'; // Importação adicionada
+import { Auth } from './components/Auth';
+import { AdminLayout } from './components/admin/AdminLayout';
 
 // Lazy loading para melhor performance
 const DashboardPage = lazy(() => import('./components/DashboardPage').then(module => ({ default: module.DashboardPage })));
@@ -12,6 +12,15 @@ const BotPage = lazy(() => import('./components/BotPage').then(module => ({ defa
 const ProfilePage = lazy(() => import('./components/ProfilePage').then(module => ({ default: module.ProfilePage })));
 const AlunosPage = lazy(() => import('./components/AlunosPage').then(module => ({ default: module.AlunosPage })));
 const LojaPage = lazy(() => import('./components/LojaPage').then(module => ({ default: module.LojaPage })));
+
+// Admin Components
+const AdminDashboardPage = lazy(() => import('./components/admin/AdminDashboardPage').then(module => ({ default: module.AdminDashboardPage })));
+const AdminCoursesPage = lazy(() => import('./components/admin/AdminCoursesPage').then(module => ({ default: module.AdminCoursesPage })));
+const AdminStudentsPage = lazy(() => import('./components/admin/AdminStudentsPage').then(module => ({ default: module.AdminStudentsPage })));
+const AdminOffersPage = lazy(() => import('./components/admin/AdminOffersPage').then(module => ({ default: module.AdminOffersPage })));
+const AdminBotPage = lazy(() => import('./components/admin/AdminBotPage').then(module => ({ default: module.AdminBotPage })));
+const AdminAnalyticsPage = lazy(() => import('./components/admin/AdminAnalyticsPage').then(module => ({ default: module.AdminAnalyticsPage })));
+const AdminSettingsPage = lazy(() => import('./components/admin/AdminSettingsPage').then(module => ({ default: module.AdminSettingsPage })));
 
 // Componente de loading
 const PageLoader = () => (
@@ -24,7 +33,7 @@ const PageLoader = () => (
 );
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, loading, profile } = useAuth();
 
   if (loading) {
     return <PageLoader />;
@@ -35,30 +44,49 @@ function AppContent() {
   }
 
   // Verificar se é admin
-  const isAdmin = user.role === 'admin';
+  const isAdmin = user.role === 'admin' || (profile?.level ?? 0) >= 10;
 
   return (
     <>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          {/* Rotas Admin - Apenas para admin */}
-          {isAdmin ? (
-            <>
-              <Route path="/admin" element={<Navigate to="/dashboard" replace />} />
-            </>
-          ) : (
+          {/* Rotas Admin */}
+          {isAdmin && (
+            <Route path="/admin" element={<AdminLayout><AdminDashboardPage /></AdminLayout>} />
+          )}
+          {isAdmin && (
+            <Route path="/admin/courses" element={<AdminLayout><AdminCoursesPage /></AdminLayout>} />
+          )}
+          {isAdmin && (
+            <Route path="/admin/students" element={<AdminLayout><AdminStudentsPage /></AdminLayout>} />
+          )}
+          {isAdmin && (
+            <Route path="/admin/offers" element={<AdminLayout><AdminOffersPage /></AdminLayout>} />
+          )}
+          {isAdmin && (
+            <Route path="/admin/bot" element={<AdminLayout><AdminBotPage /></AdminLayout>} />
+          )}
+          {isAdmin && (
+            <Route path="/admin/analytics" element={<AdminLayout><AdminAnalyticsPage /></AdminLayout>} />
+          )}
+          {isAdmin && (
+            <Route path="/admin/settings" element={<AdminLayout><AdminSettingsPage /></AdminLayout>} />
+          )}
+
+          {/* Redirecionar admin não logado */}
+          {!isAdmin && (
             <Route path="/admin/*" element={<Navigate to="/dashboard" replace />} />
           )}
 
           {/* Rotas do Site */}
-          <Route path="/" element={<Layout><Navigate to="/dashboard" replace /></Layout>} />
-          <Route path="/dashboard" element={<Layout><DashboardPage /></Layout>} />
-          <Route path="/membros" element={<Layout><ClassesPage /></Layout>} />
-          <Route path="/offers" element={<Layout><OffersHubPage /></Layout>} />
-          <Route path="/bot" element={<Layout><BotPage /></Layout>} />
-          <Route path="/alunos" element={<Layout><AlunosPage /></Layout>} />
-          <Route path="/loja" element={<Layout><LojaPage /></Layout>} />
-          <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/membros" element={<ClassesPage />} />
+          <Route path="/offers" element={<OffersHubPage />} />
+          <Route path="/bot" element={<BotPage />} />
+          <Route path="/alunos" element={<AlunosPage />} />
+          <Route path="/loja" element={<LojaPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </Suspense>

@@ -12,8 +12,7 @@ export const Layout = ({ children }: LayoutProps) => {
 
   const mainTabs = [
     { id: '/dashboard', label: 'Início', icon: Home },
-    { id: '/membros', label: 'Membros', icon: Users },
-    { id: '/aulas', label: 'Aulas', icon: GraduationCap },
+    { id: '/membros', label: 'Aulas', icon: GraduationCap },
     { id: '/offers', label: 'Ofertas', icon: Tag },
     { id: '/bot', label: 'Bot', icon: Bot },
     { id: '/alunos', label: 'Alunos', icon: Users },
