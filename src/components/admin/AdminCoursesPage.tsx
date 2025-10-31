@@ -1,3 +1,4 @@
+Módulos > Aulas.">
 import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Eye, EyeOff, Search, Filter, X, ChevronDown, ChevronRight, Video, FileText, Link, Upload, Image as ImageIcon } from 'lucide-react';
 import { loadSharedCourses, SharedCourse, saveAdminCourses } from '../../services/dataService';
