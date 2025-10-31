@@ -34,6 +34,7 @@ export const AdminCoursesPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateModuleModal, setShowCreateModuleModal] = useState(false);
   const [showCreateLessonModal, setShowCreateLessonModal] = useState(false);
+  const [showCreateCourseModal, setShowCreateCourseModal] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<SharedCourse | null>(null);
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
@@ -45,6 +46,17 @@ export const AdminCoursesPage = () => {
     description: '', 
     videoUrl: '', 
     materials: [] as Material[] 
+  });
+  const [newCourse, setNewCourse] = useState({
+    title: '',
+    description: '',
+    instructor: 'Administrador',
+    duration: '0 horas',
+    level: 'Básico',
+    thumbnail: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&h=600&fit=crop',
+    students: 0,
+    rating: 0,
+    price: 'R$ 0,00'
   });
 
   useEffect(() => {
@@ -68,22 +80,51 @@ export const AdminCoursesPage = () => {
     course.instructor.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const handleCreateCourse = () => {
+    if (!newCourse.title) return;
+
+    const course: SharedCourse = {
+      id: Date.now().toString(),
+      ...newCourse,
+      published: false,
+      createdAt: new Date().toISOString(),
+      modules: []
+    };
+
+    const updatedCourses = [...courses, course];
+    setCourses(updatedCourses);
+    saveAdminCourses(updatedCourses);
+    
+    setShowCreateCourseModal(false);
+    setNewCourse({
+      title: '',
+      description: '',
+      instructor: 'Administrador',
+      duration: '0 horas',
+      level: 'Básico',
+      thumbnail: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&h=600&fit=crop',
+      students: 0,
+      rating: 0,
+      price: 'R$ 0,00'
+    });
+  };
+
   const handleCreateModule = () => {
-    if (!selectedCourse || !newModule.name || !newModule.title) return;
+    if (!newModule.name || !newModule.title) return;
 
     const module: Module = {
       id: Date.now().toString(),
       ...newModule,
-      order: (selectedCourse.modules?.length || 0) + 1,
+      order: (selectedCourse?.modules?.length || 0) + 1,
       lessons: []
     };
 
     const updatedCourse = {
-      ...selectedCourse,
-      modules: [...(selectedCourse.modules || []), module]
+      ...selectedCourse!,
+      modules: [...(selectedCourse?.modules || []), module]
     };
 
-    const updatedCourses = courses.map(c => c.id === selectedCourse.id ? updatedCourse : c);
+    const updatedCourses = courses.map(c => c.id === selectedCourse?.id ? updatedCourse : c);
     setCourses(updatedCourses);
     saveAdminCourses(updatedCourses);
     
@@ -205,30 +246,11 @@ export const AdminCoursesPage = () => {
           <p className="text-gray-600">Crie módulos e adicione aulas para seus cursos</p>
         </div>
         <button
-          onClick={() => {
-            const newCourse = {
-              id: Date.now().toString(),
-              title: 'Novo Curso',
-              description: 'Descrição do novo curso',
-              instructor: 'Administrador',
-              duration: '0 horas',
-              level: 'Básico',
-              thumbnail: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&h=600&fit=crop',
-              students: 0,
-              rating: 0,
-              price: 'R$ 0,00',
-              published: false,
-              createdAt: new Date().toISOString(),
-              modules: []
-            };
-            const updatedCourses = [...courses, newCourse];
-            setCourses(updatedCourses);
-            saveAdminCourses(updatedCourses);
-          }}
+          onClick={() => setShowCreateCourseModal(true)}
           className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
         >
           <Plus size={20} />
-          Novo Módulo
+          Novo Curso
         </button>
       </div>
 
@@ -409,6 +431,59 @@ export const AdminCoursesPage = () => {
           </div>
         ))}
       </div>
+
+      {/* Create Course Modal */}
+      {showCreateCourseModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Novo Curso</h3>
+              <button
+                onClick={() => setShowCreateCourseModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Título do Curso</label>
+                <input
+                  type="text"
+                  value={newCourse.title}
+                  onChange={(e) => setNewCourse({ ...newCourse, title: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Título do curso"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição</label>
+                <textarea
+                  value={newCourse.description}
+                  onChange={(e) => setNewCourse({ ...newCourse, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descrição do curso"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowCreateCourseModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleCreateCourse}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                >
+                  Criar Curso
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create Module Modal */}
       {showCreateModuleModal && (
