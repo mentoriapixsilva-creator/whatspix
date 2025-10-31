@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { LogIn, UserPlus, KeyRound } from 'lucide-react';
+import { LogIn, KeyRound, Eye, EyeOff } from 'lucide-react'; // Importar Eye e EyeOff
 import { supabase } from '../lib/supabase';
 
 export const Auth = () => {
-  const [isSignUp, setIsSignUp] = useState(false);
+  // Removido isSignUp, agora a tela é sempre de login
   const [isForgotPassword, setIsForgotPassword] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  // Credenciais predefinidas
+  const [email, setEmail] = useState('whatspix@gmail.com');
+  const [password, setPassword] = useState('Whatspix123');
+  // Removido username e displayName
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const { signIn } = useAuth(); // Removido signUp
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,17 +23,13 @@ export const Auth = () => {
     setLoading(true);
 
     console.log('🚀 Iniciando submit do formulário:', {
-      isSignUp,
       isForgotPassword,
       email: email ? email.substring(0, 3) + '***' : 'vazio',
       hasPassword: !!password,
-      username: isSignUp ? username : 'N/A',
-      displayName: isSignUp ? displayName : 'N/A'
     });
 
     try {
       if (isForgotPassword) {
-        // Implementar recuperação de senha
         console.log('📧 Processando recuperação de senha...');
         try {
           const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -48,30 +44,7 @@ export const Auth = () => {
           console.error('❌ Erro na recuperação de senha:', err);
           setError('Não foi possível enviar o email de recuperação. Verifique se o email está correto.');
         }
-      } else if (isSignUp) {
-        console.log('👤 Processando cadastro de novo usuário...');
-        try {
-          await signUp(email, password, username, displayName);
-          console.log('✅ Cadastro realizado com sucesso');
-          setSuccess('Conta criada com sucesso! Você já pode fazer login.');
-          setIsSignUp(false);
-        } catch (signUpErr: any) {
-          console.error('❌ Erro no cadastro:', signUpErr);
-          // Se o erro for de usuário já existente, sugerir login
-          if (signUpErr.message.includes('already been registered') ||
-              signUpErr.message.includes('already registered') ||
-              signUpErr.message.includes('user_already_exists')) {
-            setError('Este email já está registrado. Tente fazer login.');
-            setIsSignUp(false); // Muda para o modo de login
-          } else if (signUpErr.message.includes('weak password')) {
-            setError('A senha é muito fraca. Use pelo menos 6 caracteres.');
-          } else if (signUpErr.message.includes('invalid email')) {
-            setError('Email inválido. Verifique o formato do email.');
-          } else {
-            throw signUpErr; // Repassa o erro para ser tratado abaixo
-          }
-        }
-      } else {
+      } else { // Agora é sempre login
         console.log('🔐 Processando login...');
         await signIn(email, password);
         console.log('✅ Login processado com sucesso');
@@ -79,7 +52,6 @@ export const Auth = () => {
     } catch (err: any) {
       console.error('❌ Erro de autenticação geral:', err);
       
-      // Mensagens de erro mais específicas e amigáveis
       if (err.message.includes('Invalid login credentials') ||
           err.message.includes('Invalid credentials') ||
           err.message.includes('invalid_credentials')) {
@@ -91,10 +63,6 @@ export const Auth = () => {
                  err.message.includes('fetch') ||
                  err.message.includes('connection')) {
         setError('Erro de conexão. Verifique sua internet e tente novamente.');
-      } else if (err.message.includes('already been registered') ||
-                 err.message.includes('already registered')) {
-        setError('Este email já está registrado. Tente fazer login.');
-        setIsSignUp(false); // Muda para o modo de login
       } else if (err.message.includes('too many requests') ||
                  err.message.includes('rate limit')) {
         setError('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
@@ -116,7 +84,7 @@ export const Auth = () => {
   const resetForm = () => {
     setError('');
     setSuccess('');
-    setPassword('');
+    // Manter email e senha predefinidos
   };
 
   // Renderização condicional baseada no estado atual
@@ -147,13 +115,13 @@ export const Auth = () => {
           </div>
 
           {success && (
-            <div className="bg-green-50 text-green-600 px-4 py-3 rounded-lg text-sm">
+            <div className="bg-green-50 text-green-600 px-4 py-3 rounded-lg text-sm mt-4">
               {success}
             </div>
           )}
 
           {error && (
-            <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm">
+            <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm mt-4">
               {error}
             </div>
           )}
@@ -161,7 +129,7 @@ export const Auth = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#25d366] text-white py-3 rounded-lg font-medium hover:bg-[#1fbd59] transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full bg-[#25d366] text-white py-3 rounded-lg font-medium hover:bg-[#1fbd59] transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-4"
           >
             {loading ? 'Enviando...' : 'Enviar instruções'}
           </button>
@@ -183,36 +151,7 @@ export const Auth = () => {
 
     return (
       <>
-        {isSignUp && (
-          <>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nome de usuário
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#25d366] focus:border-transparent outline-none transition"
-                placeholder="seunome"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nome de exibição
-              </label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                required
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#25d366] focus:border-transparent outline-none transition"
-                placeholder="Seu Nome Completo"
-              />
-            </div>
-          </>
-        )}
+        {/* Removido campos de username e displayName */}
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -249,28 +188,22 @@ export const Auth = () => {
               tabIndex={-1}
             >
               {showPassword ? (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
-                  <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
-                </svg>
+                <Eye size={20} />
               ) : (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.268 5.943 14.478 3 10 3a9.958 9.958 0 00-4.512 1.074l-1.78-1.781zm4.261 4.26l1.514 1.515a2.003 2.003 0 012.45 2.45l1.514 1.514a4 4 0 00-5.478-5.478z" clipRule="evenodd" />
-                  <path d="M12.454 16.697L9.75 13.992a4 4 0 01-3.742-3.741L2.335 6.578A9.98 9.98 0 00.458 10c1.274 4.057 5.065 7 9.542 7 .847 0 1.669-.105 2.454-.303z" />
-                </svg>
+                <EyeOff size={20} />
               )}
             </button>
           </div>
         </div>
 
         {success && (
-          <div className="bg-green-50 text-green-600 px-4 py-3 rounded-lg text-sm">
+          <div className="bg-green-50 text-green-600 px-4 py-3 rounded-lg text-sm mt-4">
             {success}
           </div>
         )}
 
         {error && (
-          <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm">
+          <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm mt-4">
             {error}
           </div>
         )}
@@ -278,15 +211,10 @@ export const Auth = () => {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-[#25d366] text-white py-3 rounded-lg font-medium hover:bg-[#1fbd59] transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full bg-[#25d366] text-white py-3 rounded-lg font-medium hover:bg-[#1fbd59] transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-4"
         >
           {loading ? (
             'Carregando...'
-          ) : isSignUp ? (
-            <>
-              <UserPlus size={20} />
-              Criar conta
-            </>
           ) : (
             <>
               <LogIn size={20} />
@@ -295,31 +223,19 @@ export const Auth = () => {
           )}
         </button>
 
-        {!isSignUp && (
-          <div className="mt-2 text-center">
-            <button
-              onClick={() => {
-                setIsForgotPassword(true);
-                resetForm();
-              }}
-              className="text-sm text-[#075e54] hover:text-[#128c7e] transition"
-            >
-              Esqueceu sua senha?
-            </button>
-          </div>
-        )}
-
-        <div className="mt-4 text-center">
+        <div className="mt-2 text-center">
           <button
             onClick={() => {
-              setIsSignUp(!isSignUp);
+              setIsForgotPassword(true);
               resetForm();
             }}
-            className="text-[#075e54] hover:text-[#128c7e] font-medium transition"
+            className="text-sm text-[#075e54] hover:text-[#128c7e] transition"
           >
-            {isSignUp ? 'Já tem uma conta? Entre' : 'Não tem conta? Cadastre-se'}
+            Esqueceu sua senha?
           </button>
         </div>
+
+        {/* Removido botão de cadastro */}
       </>
     );
   };
@@ -335,7 +251,7 @@ export const Auth = () => {
           />
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Gil WhatsPix</h1>
           <p className="text-gray-600">
-            {isForgotPassword ? 'Recuperação de senha' : isSignUp ? 'Crie sua conta' : 'Entre na comunidade'}
+            {isForgotPassword ? 'Recuperação de senha' : 'Entre na comunidade'}
           </p>
         </div>
 
