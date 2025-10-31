@@ -12,7 +12,7 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
     headers: {
-      'Content-Type': 'text/html; charset=UTF-8',
+      // Removido 'Content-Type': 'text/html; charset=UTF-8' para permitir que o Vite defina o tipo correto
       'Cache-Control': 'no-cache',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
@@ -24,7 +24,7 @@ export default defineConfig({
     port: 4173,
     strictPort: true,
     headers: {
-      'Content-Type': 'text/html; charset=UTF-8',
+      // Removido 'Content-Type': 'text/html; charset=UTF-8' para permitir que o Vite defina o tipo correto
       'Cache-Control': 'no-cache',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
