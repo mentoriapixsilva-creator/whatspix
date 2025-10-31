@@ -47,6 +47,13 @@ export const AdminCoursesPage = () => {
     materials: [] as Material[] 
   });
 
+  // Função para salvar no localStorage e disparar evento
+  const saveAndNotify = (updatedCourses: SharedCourse[]) => {
+    saveAdminCourses(updatedCourses);
+    // Disparar evento para notificar outros componentes
+    window.dispatchEvent(new CustomEvent('coursesUpdated'));
+  };
+
   useEffect(() => {
     const loadCourses = async () => {
       try {
@@ -71,7 +78,7 @@ export const AdminCoursesPage = () => {
             modules: []
           };
           setCourses([defaultCourse]);
-          saveAdminCourses([defaultCourse]);
+          saveAndNotify([defaultCourse]);
         }
       } catch (error) {
         console.error('Erro ao carregar cursos:', error);
@@ -106,7 +113,7 @@ export const AdminCoursesPage = () => {
 
     const updatedCourses = courses.map(c => c.id === selectedCourse.id ? updatedCourse : c);
     setCourses(updatedCourses);
-    saveAdminCourses(updatedCourses);
+    saveAndNotify(updatedCourses);
     
     setShowCreateModuleModal(false);
     setNewModule({ name: '', image: '', title: '', description: '' });
@@ -133,7 +140,7 @@ export const AdminCoursesPage = () => {
 
     const updatedCourses = courses.map(c => c.id === selectedCourse.id ? updatedCourse : c);
     setCourses(updatedCourses);
-    saveAdminCourses(updatedCourses);
+    saveAndNotify(updatedCourses);
     
     setShowCreateLessonModal(false);
     setNewLesson({ title: '', description: '', videoUrl: '', materials: [] });
@@ -150,7 +157,7 @@ export const AdminCoursesPage = () => {
 
     const updatedCourses = courses.map(c => c.id === courseId ? courseWithUpdatedModules : c);
     setCourses(updatedCourses);
-    saveAdminCourses(updatedCourses);
+    saveAndNotify(updatedCourses);
   };
 
   const handleDeleteLesson = (courseId: string, moduleId: string, lessonId: string) => {
@@ -173,7 +180,7 @@ export const AdminCoursesPage = () => {
 
     const updatedCourses = courses.map(c => c.id === courseId ? courseWithUpdatedModules : c);
     setCourses(updatedCourses);
-    saveAdminCourses(updatedCourses);
+    saveAndNotify(updatedCourses);
   };
 
   const toggleModule = (moduleId: string) => {
@@ -283,11 +290,11 @@ export const AdminCoursesPage = () => {
               </div>
             </div>
 
-            {/* Modules Section */}
+            {/* Lessons Section - Apenas quando o curso está selecionado */}
             {selectedCourse?.id === course.id && (
               <div className="p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <h4 className="text-lg font-bold text-gray-900">Módulos do Curso</h4>
+                  <h4 className="text-lg font-bold text-gray-900">Aulas do Curso</h4>
                   <button
                     onClick={() => setShowCreateModuleModal(true)}
                     className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition"
