@@ -453,9 +453,6 @@ export const AdminCoursesPage = () => {
                                   }`}>
                                     {lesson.published ? 'Publicado' : 'Rascunho'}
                                   </span>
-                                  <button className="text-blue-600 hover:text-blue-800">
-                                    <Edit size={16} />
-                                  </button>
                                   <button
                                     onClick={() => handleDeleteLesson(course.id, module.id, lesson.id)}
                                     className="text-red-600 hover:text-red-800"
