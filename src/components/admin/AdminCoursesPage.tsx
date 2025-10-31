@@ -1,13 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Eye, EyeOff, Search, Filter, X, ChevronDown, ChevronRight, Video, FileText, Link } from 'lucide-react';
+import { Plus, Edit, Trash2, Eye, EyeOff, Search, Filter, X, ChevronDown, ChevronRight, Video, FileText, Link, Upload, Image as ImageIcon } from 'lucide-react';
 import { loadSharedCourses, SharedCourse, saveAdminCourses } from '../../services/dataService';
 
 interface Module {
   id: string;
   name: string;
   image: string;
-  title: string;
-  description: string;
+  description?: string;
   order: number;
   lessons: Lesson[];
 }
@@ -39,7 +38,7 @@ export const AdminCoursesPage = () => {
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
   
   // Form states
-  const [newModule, setNewModule] = useState({ name: '', image: '', title: '', description: '' });
+  const [newModule, setNewModule] = useState({ name: '', image: '', description: '' });
   const [newLesson, setNewLesson] = useState({ 
     title: '', 
     description: '', 
@@ -97,11 +96,13 @@ export const AdminCoursesPage = () => {
   );
 
   const handleCreateModule = () => {
-    if (!selectedCourse || !newModule.name || !newModule.title) return;
+    if (!selectedCourse || !newModule.name) return;
 
     const module: Module = {
       id: Date.now().toString(),
-      ...newModule,
+      name: newModule.name,
+      image: newModule.image || '📚', // Emoji padrão se não tiver imagem
+      description: newModule.description,
       order: (selectedCourse.modules?.length || 0) + 1,
       lessons: []
     };
@@ -116,7 +117,7 @@ export const AdminCoursesPage = () => {
     saveAndNotify(updatedCourses);
     
     setShowCreateModuleModal(false);
-    setNewModule({ name: '', image: '', title: '', description: '' });
+    setNewModule({ name: '', image: '', description: '' });
   };
 
   const handleCreateLesson = () => {
@@ -214,6 +215,16 @@ export const AdminCoursesPage = () => {
   const removeMaterial = (index: number) => {
     const updatedMaterials = newLesson.materials.filter((_, i) => i !== index);
     setNewLesson({ ...newLesson, materials: updatedMaterials });
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Para demonstração, vamos usar uma URL de placeholder
+      // Em um sistema real, aqui faria o upload da imagem
+      const imageUrl = URL.createObjectURL(file);
+      setNewModule({ ...newModule, image: imageUrl });
+    }
   };
 
   if (loading) {
@@ -315,12 +326,22 @@ export const AdminCoursesPage = () => {
                         >
                           <div className="flex items-center gap-3">
                             {expandedModules.has(module.id) ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
-                            <div className="w-12 h-12 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-lg flex items-center justify-center text-2xl">
-                              {module.image || '📚'}
+                            <div className="w-12 h-12 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-lg flex items-center justify-center text-2xl overflow-hidden">
+                              {module.image && module.image.startsWith('http') || module.image.startsWith('blob:') ? (
+                                <img 
+                                  src={module.image} 
+                                  alt={module.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span>{module.image || '📚'}</span>
+                              )}
                             </div>
                             <div>
-                              <h5 className="font-bold text-gray-900">{module.title}</h5>
-                              <p className="text-sm text-gray-600">{module.description}</p>
+                              <h5 className="font-bold text-gray-900">{module.name}</h5>
+                              {module.description && (
+                                <p className="text-sm text-gray-600">{module.description}</p>
+                              )}
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
@@ -434,45 +455,82 @@ export const AdminCoursesPage = () => {
             </div>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Nome do Módulo</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Nome do Módulo <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   value={newModule.name}
                   onChange={(e) => setNewModule({ ...newModule, name: e.target.value })}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
                   placeholder="Ex: Módulo 1"
+                  required
                 />
               </div>
+              
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Imagem do Módulo</label>
-                <input
-                  type="text"
-                  value={newModule.image}
-                  onChange={(e) => setNewModule({ ...newModule, image: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                  placeholder="Ex: 📚 ou URL da imagem"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Imagem do Módulo
+                </label>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      className="hidden"
+                      id="module-image-upload"
+                    />
+                    <label
+                      htmlFor="module-image-upload"
+                      className="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg cursor-pointer transition"
+                    >
+                      <Upload size={16} />
+                      <span>Enviar Imagem</span>
+                    </label>
+                    <span className="text-sm text-gray-500">ou</span>
+                  </div>
+                  
+                  <input
+                    type="text"
+                    value={newModule.image}
+                    onChange={(e) => setNewModule({ ...newModule, image: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    placeholder="URL da imagem ou emoji (ex: 📚)"
+                  />
+                </div>
+                
+                {newModule.image && (
+                  <div className="mt-2">
+                    <p className="text-sm text-gray-600 mb-2">Preview:</p>
+                    <div className="w-16 h-16 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden">
+                      {newModule.image.startsWith('http') || newModule.image.startsWith('blob:') ? (
+                        <img 
+                          src={newModule.image} 
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-2xl">{newModule.image}</span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
+              
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Título</label>
-                <input
-                  type="text"
-                  value={newModule.title}
-                  onChange={(e) => setNewModule({ ...newModule, title: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                  placeholder="Título do módulo"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Descrição <span className="text-gray-400">(opcional)</span>
+                </label>
                 <textarea
                   value={newModule.description}
                   onChange={(e) => setNewModule({ ...newModule, description: e.target.value })}
                   rows={3}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                  placeholder="Descrição do módulo"
+                  placeholder="Descrição do módulo (opcional)"
                 />
               </div>
+              
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => setShowCreateModuleModal(false)}
@@ -482,7 +540,8 @@ export const AdminCoursesPage = () => {
                 </button>
                 <button
                   onClick={handleCreateModule}
-                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                  disabled={!newModule.name}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Criar Módulo
                 </button>
