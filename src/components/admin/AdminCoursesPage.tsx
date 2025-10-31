@@ -228,7 +228,7 @@ export const AdminCoursesPage = () => {
           className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
         >
           <Plus size={20} />
-          Novo Curso
+          Novo Módulo
         </button>
       </div>
 
@@ -275,7 +275,7 @@ export const AdminCoursesPage = () => {
                     onClick={() => setSelectedCourse(course)}
                     className="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition"
                   >
-                    Gerenciar Módulos
+                    Gerenciar Aulas
                   </button>
                 </div>
               </div>
