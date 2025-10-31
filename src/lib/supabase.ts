@@ -1,20 +1,2 @@
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder-key';
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-  },
-  global: {
-    headers: {
-      'Accept-Charset': 'utf-8',
-      'Content-Type': 'application/json; charset=utf-8'
-    }
-  },
-  db: {
-    schema: 'public'
-  }
-});
+// Arquivo removido - Supabase não está mais sendo usado
+// Este arquivo foi mantido para evitar erros de importação em outros arquivos que possam referenciá-lo

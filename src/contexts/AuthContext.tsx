@@ -1,29 +1,78 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { supabase } from '../lib/supabase';
-import { Profile } from '../types/database';
-import { profilesService } from '../services/supabaseService';
 
+// Tipos para o sistema mock
 interface User {
   id: string;
   email: string;
-  created_at: string;
+  name: string;
+  role: 'admin' | 'user';
+  avatar?: string;
 }
 
-interface Session {
-  user: User;
-  access_token: string;
+interface Profile {
+  id: string;
+  username: string;
+  display_name: string;
+  bio: string;
+  reputation_points: number;
+  level: number;
+  avatar_url?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 interface AuthContextType {
   user: User | null;
-  session: Session | null;
   profile: Profile | null;
   loading: boolean;
   setProfile: (profile: Profile | null) => void;
-  signUp: (email: string, password: string, username: string, displayName: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: () => void;
 }
+
+// Usuários mock para demonstração
+const MOCK_USERS: User[] = [
+  {
+    id: '1',
+    email: 'whatspix@gmail.com',
+    name: 'Administrador',
+    role: 'admin',
+    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4?w=400&h=400&fit=crop&crop=faces&w=400&h=400&q=80'
+  },
+  {
+    id: '2',
+    email: 'usuario@exemplo.com',
+    name: 'Usuário Demo',
+    role: 'user',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2?w=400&h=400&fit=crop&crop=faces&w=400&h=400&q=80'
+  }
+];
+
+// Perfis mock correspondentes
+const MOCK_PROFILES: Record<string, Profile> = {
+  '1': {
+    id: '1',
+    username: 'admin',
+    display_name: 'Administrador',
+    bio: 'Administrador principal do Gil WhatsPix',
+    reputation_points: 1000,
+    level: 10,
+    avatar_url: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4?w=400&h=400&fit=crop&crop=faces&w=400&h=400&q=80',
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z'
+  },
+  '2': {
+    id: '2',
+    username: 'usuario_demo',
+    display_name: 'Usuário Demo',
+    bio: 'Usuário de demonstração do Gil WhatsPix',
+    reputation_points: 100,
+    level: 3,
+    avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2?w=400&h=400&fit=crop&crop=faces&w=400&h=400&q=80',
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z'
+  }
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -37,276 +86,78 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Check for existing session on mount
+  // Verificar se há sessão salva no localStorage ao carregar
   useEffect(() => {
-    let isMounted = true;
-    let authStateProcessed = false;
+    const savedUser = localStorage.getItem('whatspix_user');
+    const savedProfile = localStorage.getItem('whatspix_profile');
 
-    const getSession = async () => {
+    if (savedUser && savedProfile) {
       try {
-        console.log('🔍 Verificando sessão existente...');
-        const { data: { session }, error } = await supabase.auth.getSession();
-        
-        if (!isMounted) return;
-        
-        if (error) {
-          console.error('❌ Erro ao obter sessão:', error);
-          setSession(null);
-          setUser(null);
-          setProfile(null);
-          setLoading(false);
-          return;
-        }
-
-        if (session && session.user) {
-          console.log('✅ Sessão encontrada:', session.user.email);
-          setSession(session as Session);
-          setUser(session.user as User);
-          
-          // Buscar perfil do usuário com timeout
-          try {
-            const profilePromise = profilesService.getProfile(session.user.id);
-            const timeoutPromise = new Promise((_, reject) =>
-              setTimeout(() => reject(new Error('Timeout ao buscar perfil')), 5000)
-            );
-            
-            const profile = await Promise.race([profilePromise, timeoutPromise]) as Profile | null;
-            
-            if (isMounted) {
-              if (profile) {
-                console.log('✅ Perfil carregado:', profile.display_name);
-                setProfile(profile);
-              } else {
-                console.warn('⚠️ Perfil não encontrado para o usuário:', session.user.id);
-                setProfile(null);
-              }
-            }
-          } catch (error) {
-            console.error('❌ Erro ao buscar perfil do usuário:', error);
-            if (isMounted) {
-              setProfile(null);
-            }
-          }
-        } else {
-          console.log('🔍 Nenhuma sessão ativa encontrada');
-          if (isMounted) {
-            setSession(null);
-            setUser(null);
-            setProfile(null);
-          }
-        }
+        const userData = JSON.parse(savedUser);
+        const profileData = JSON.parse(savedProfile);
+        setUser(userData);
+        setProfile(profileData);
       } catch (error) {
-        console.error('❌ Erro crítico ao verificar sessão:', error);
-        if (isMounted) {
-          setSession(null);
-          setUser(null);
-          setProfile(null);
-        }
-      } finally {
-        if (isMounted && !authStateProcessed) {
-          setLoading(false);
-        }
+        console.error('Erro ao carregar dados do localStorage:', error);
+        localStorage.removeItem('whatspix_user');
+        localStorage.removeItem('whatspix_profile');
       }
-    };
-
-    getSession();
-
-    // Escutar mudanças na autenticação
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        console.log('🔄 Mudança no estado de autenticação:', event, session?.user?.email);
-        authStateProcessed = true;
-        
-        if (!isMounted) return;
-        
-        // Garantir que loading seja definido como false imediatamente
-        setLoading(false);
-        
-        if (session && session.user) {
-          setSession(session as Session);
-          setUser(session.user as User);
-          
-          // Buscar perfil do usuário com retry
-          const fetchProfileWithRetry = async (retries = 2): Promise<Profile | null> => {
-            try {
-              const profile = await profilesService.getProfile(session.user.id);
-              return profile;
-            } catch (error) {
-              console.error(`❌ Erro ao buscar perfil (tentativa ${3 - retries}):`, error);
-              if (retries > 0) {
-                await new Promise(resolve => setTimeout(resolve, 1000));
-                return fetchProfileWithRetry(retries - 1);
-              }
-              return null;
-            }
-          };
-          
-          try {
-            const profile = await fetchProfileWithRetry();
-            if (isMounted) {
-              if (profile) {
-                console.log('✅ Perfil carregado após auth change:', profile.display_name);
-                setProfile(profile);
-              } else {
-                console.warn('⚠️ Perfil não encontrado após auth change:', session.user.id);
-                setProfile(null);
-              }
-            }
-          } catch (error) {
-            console.error('❌ Erro crítico ao buscar perfil após auth change:', error);
-            if (isMounted) {
-              setProfile(null);
-            }
-          }
-        } else {
-          console.log('🔍 Logout detectado, limpando estado');
-          if (isMounted) {
-            setSession(null);
-            setUser(null);
-            setProfile(null);
-          }
-        }
-      }
-    );
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-    };
+    }
+    setLoading(false);
   }, []);
 
-  const signUp = async (email: string, password: string, username: string, displayName: string) => {
-    console.log('🔐 Iniciando processo de signup:', { email, username, displayName });
+  const signIn = async (email: string, password: string) => {
     setLoading(true);
     
     try {
-      // Validar dados antes de enviar
-      if (!email || !password || !username || !displayName) {
-        throw new Error('Todos os campos são obrigatórios');
+      // Simular delay de autenticação
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      // Buscar usuário mock
+      const mockUser = MOCK_USERS.find(u => u.email === email);
+      
+      if (!mockUser) {
+        throw new Error('Email ou senha incorretos');
       }
       
-      if (password.length < 6) {
-        throw new Error('A senha deve ter pelo menos 6 caracteres');
+      // Senha mock simples (em produção, usar hash)
+      if (password !== 'Whatspix123') {
+        throw new Error('Email ou senha incorretos');
       }
-
-      console.log('📤 Enviando requisição para Supabase Auth...');
-      // Criar usuário no Supabase Auth
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            username,
-            display_name: displayName,
-          }
-        }
-      });
-
-      if (error) {
-        console.error('❌ Erro no Supabase Auth:', error);
-        throw error;
-      }
-
-      console.log('✅ Usuário criado no Supabase Auth:', data.user?.id);
       
-      if (data.user) {
-        console.log('👤 Criando perfil na tabela profiles...');
-        // Criar perfil na tabela profiles
-        const newProfile: Omit<Profile, 'created_at' | 'updated_at'> = {
-          id: data.user.id,
-          username,
-          display_name: displayName,
-          bio: '',
-          reputation_points: 0,
-          level: 1,
-          avatar_url: undefined,
-        };
-
-        const profileResult = await profilesService.createProfile(newProfile);
-        if (profileResult) {
-          console.log('✅ Perfil criado com sucesso:', profileResult.display_name);
-        } else {
-          console.warn('⚠️ Falha ao criar perfil, mas usuário foi criado');
-        }
+      // Buscar perfil correspondente
+      const mockProfile = MOCK_PROFILES[mockUser.id];
+      
+      if (!mockProfile) {
+        throw new Error('Perfil não encontrado');
       }
+      
+      // Salvar no localStorage
+      localStorage.setItem('whatspix_user', JSON.stringify(mockUser));
+      localStorage.setItem('whatspix_profile', JSON.stringify(mockProfile));
+      
+      setUser(mockUser);
+      setProfile(mockProfile);
+      
     } catch (error: any) {
-      console.error('❌ Erro completo no signup:', error);
-      throw new Error(error.message || 'Erro ao criar conta. Tente novamente.');
+      throw new Error(error.message || 'Erro ao fazer login');
     } finally {
       setLoading(false);
     }
   };
 
-  const signIn = async (email: string, password: string) => {
-    console.log('🔐 Iniciando processo de login:', { email });
-    setLoading(true);
-    
-    try {
-      // Validar dados antes de enviar
-      if (!email || !password) {
-        throw new Error('Email e senha são obrigatórios');
-      }
-
-      console.log('📤 Enviando requisição de login para Supabase...');
-      
-      // Tentar login normal
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) {
-        console.error('❌ Erro de login Supabase:', error);
-        throw error;
-      }
-
-      console.log('✅ Login realizado com sucesso:', data.user?.email);
-      console.log('🔄 Aguardando carregamento do perfil via auth state change...');
-
-      // O perfil será carregado automaticamente pelo listener de auth state change
-      // Adicionar timeout para evitar loading infinito
-      setTimeout(() => {
-        if (loading) {
-          console.warn('⚠️ Timeout: Loading ainda true após 10 segundos, forçando false');
-          setLoading(false);
-        }
-      }, 10000);
-      
-    } catch (error: any) {
-      console.error('❌ Erro completo de autenticação:', error);
-      throw new Error(error.message || 'Erro ao fazer login. Verifique suas credenciais.');
-    } finally {
-      // Não definir setLoading(false) aqui, deixar para o auth state change
-      // para evitar condição de corrida
-      console.log('🏁 Função signIn finalizada');
-    }
-  };
-
-  const signOut = async () => {
-    console.log('🚪 Iniciando processo de logout...');
-    setLoading(true);
-    
-    try {
-      await supabase.auth.signOut();
-      console.log('✅ Logout realizado com sucesso');
-      // O estado será limpo automaticamente pelo listener de auth state change
-    } catch (error: any) {
-      console.error('❌ Erro ao fazer logout:', error);
-      throw new Error('Erro ao sair. Tente novamente.');
-    } finally {
-      // Forçar loading false após um tempo para evitar problemas
-      setTimeout(() => {
-        setLoading(false);
-      }, 1000);
-    }
+  const signOut = () => {
+    localStorage.removeItem('whatspix_user');
+    localStorage.removeItem('whatspix_profile');
+    setUser(null);
+    setProfile(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, loading, setProfile, signUp, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, profile, loading, setProfile, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );

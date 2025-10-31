@@ -8,20 +8,9 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "setup:supabase": "node scripts/setupSupabaseDirect.cjs",
-    "setup:all": "npm install && npm run setup:supabase && npm run dev",
-    "supabase:version": "npx supabase --version",
-    "supabase:init": "npx supabase init",
-    "supabase:link": "npx supabase link --project-ref %SUPABASE_PROJECT_REF%",
-    "supabase:db:pull": "npx supabase db pull --project-ref %SUPABASE_PROJECT_REF%",
-    "supabase:db:push": "npx supabase db push --project-ref %SUPABASE_PROJECT_REF%",
-    "supabase:gen:types": "npx supabase gen types typescript --project-id %SUPABASE_PROJECT_REF% --schema public > src/types/generated.ts",
-    "supabase:start": "npx supabase start",
-    "supabase:stop": "npx supabase stop"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.76.1",
     "lucide-react": "^0.344.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
