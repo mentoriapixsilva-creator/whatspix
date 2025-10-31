@@ -32,6 +32,7 @@ export const AdminCoursesPage = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateModuleModal, setShowCreateModuleModal] = useState(false);
+  const [showEditModuleModal, setShowEditModuleModal] = useState(false);
   const [showCreateLessonModal, setShowCreateLessonModal] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<SharedCourse | null>(null);
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
@@ -39,6 +40,7 @@ export const AdminCoursesPage = () => {
   
   // Form states
   const [newModule, setNewModule] = useState({ name: '', image: '', description: '' });
+  const [editModule, setEditModule] = useState({ name: '', image: '', description: '' });
   const [newLesson, setNewLesson] = useState({ 
     title: '', 
     description: '', 
@@ -120,6 +122,30 @@ export const AdminCoursesPage = () => {
     setNewModule({ name: '', image: '', description: '' });
   };
 
+  const handleEditModule = () => {
+    if (!selectedCourse || !selectedModule || !editModule.name) return;
+
+    const updatedModule = {
+      ...selectedModule,
+      name: editModule.name,
+      image: editModule.image || '📚',
+      description: editModule.description
+    };
+
+    const updatedCourse = {
+      ...selectedCourse,
+      modules: selectedCourse.modules?.map(m => m.id === selectedModule.id ? updatedModule : m) || []
+    };
+
+    const updatedCourses = courses.map(c => c.id === selectedCourse.id ? updatedCourse : c);
+    setCourses(updatedCourses);
+    saveAndNotify(updatedCourses);
+    
+    setShowEditModuleModal(false);
+    setEditModule({ name: '', image: '', description: '' });
+    setSelectedModule(null);
+  };
+
   const handleCreateLesson = () => {
     if (!selectedCourse || !selectedModule || !newLesson.title || !newLesson.videoUrl) return;
 
@@ -194,6 +220,16 @@ export const AdminCoursesPage = () => {
     setExpandedModules(newExpanded);
   };
 
+  const openEditModuleModal = (module: Module) => {
+    setSelectedModule(module);
+    setEditModule({
+      name: module.name,
+      image: module.image,
+      description: module.description || ''
+    });
+    setShowEditModuleModal(true);
+  };
+
   const addMaterial = () => {
     setNewLesson({
       ...newLesson,
@@ -217,13 +253,17 @@ export const AdminCoursesPage = () => {
     setNewLesson({ ...newLesson, materials: updatedMaterials });
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, isEdit: boolean = false) => {
     const file = e.target.files?.[0];
     if (file) {
       // Para demonstração, vamos usar uma URL de placeholder
       // Em um sistema real, aqui faria o upload da imagem
       const imageUrl = URL.createObjectURL(file);
-      setNewModule({ ...newModule, image: imageUrl });
+      if (isEdit) {
+        setEditModule({ ...editModule, image: imageUrl });
+      } else {
+        setNewModule({ ...newModule, image: imageUrl });
+      }
     }
   };
 
@@ -359,6 +399,16 @@ export const AdminCoursesPage = () => {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
+                                openEditModuleModal(module);
+                              }}
+                              className="bg-yellow-600 text-white px-3 py-1 rounded-lg hover:bg-yellow-700 transition text-sm"
+                            >
+                              <Edit size={14} className="inline mr-1" />
+                              Editar
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 handleDeleteModule(course.id, module.id);
                               }}
                               className="bg-red-600 text-white px-3 py-1 rounded-lg hover:bg-red-700 transition text-sm"
@@ -477,7 +527,7 @@ export const AdminCoursesPage = () => {
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={handleImageUpload}
+                      onChange={(e) => handleImageUpload(e, false)}
                       className="hidden"
                       id="module-image-upload"
                     />
@@ -544,6 +594,117 @@ export const AdminCoursesPage = () => {
                   className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Criar Módulo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Module Modal */}
+      {showEditModuleModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Editar Módulo</h3>
+              <button
+                onClick={() => setShowEditModuleModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Nome do Módulo <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={editModule.name}
+                  onChange={(e) => setEditModule({ ...editModule, name: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Ex: Módulo 1"
+                  required
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Imagem do Módulo
+                </label>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, true)}
+                      className="hidden"
+                      id="edit-module-image-upload"
+                    />
+                    <label
+                      htmlFor="edit-module-image-upload"
+                      className="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg cursor-pointer transition"
+                    >
+                      <Upload size={16} />
+                      <span>Enviar Imagem</span>
+                    </label>
+                    <span className="text-sm text-gray-500">ou</span>
+                  </div>
+                  
+                  <input
+                    type="text"
+                    value={editModule.image}
+                    onChange={(e) => setEditModule({ ...editModule, image: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    placeholder="URL da imagem ou emoji (ex: 📚)"
+                  />
+                </div>
+                
+                {editModule.image && (
+                  <div className="mt-2">
+                    <p className="text-sm text-gray-600 mb-2">Preview:</p>
+                    <div className="w-16 h-16 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden">
+                      {editModule.image.startsWith('http') || editModule.image.startsWith('blob:') ? (
+                        <img 
+                          src={editModule.image} 
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-2xl">{editModule.image}</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Descrição <span className="text-gray-400">(opcional)</span>
+                </label>
+                <textarea
+                  value={editModule.description}
+                  onChange={(e) => setEditModule({ ...editModule, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descrição do módulo (opcional)"
+                />
+              </div>
+              
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowEditModuleModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleEditModule}
+                  disabled={!editModule.name}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Salvar Alterações
                 </button>
               </div>
             </div>
