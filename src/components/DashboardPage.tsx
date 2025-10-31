@@ -1,4 +1,4 @@
-import { LayoutDashboard, GraduationCap, Sparkles, TrendingUp, Users, MessageSquare, Calendar, ArrowRight, Play, Heart, Megaphone, Settings, BookOpen } from 'lucide-react';
+import { LayoutDashboard, GraduationCap, Sparkles, TrendingUp, Users, MessageSquare, Calendar, ArrowRight, Play, Heart, Megaphone, Settings, BookOpen, Clock, Star } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { loadSharedCourses, SharedCourse } from '../services/dataService';
@@ -57,8 +57,7 @@ export const DashboardPage = () => {
     );
   }
 
-  const communityStats: any[] = [];
-
+  // Dados mock para demonstração
   const latestClasses = classes.slice(0, 3).map((course, index) => ({
     id: course.id,
     title: course.title,
@@ -68,11 +67,50 @@ export const DashboardPage = () => {
     students: course.students,
     thumbnail: '🎓',
     isNew: index < 2,
+    progress: Math.floor(Math.random() * 100), // Progresso mock
+    lastLesson: `Aula ${Math.floor(Math.random() * 5) + 1}`,
   }));
 
-  const communityNews: any[] = [];
+  const newClasses = classes.slice(0, 4).map((course, index) => ({
+    id: course.id,
+    title: course.title,
+    instructor: course.instructor,
+    duration: course.duration,
+    level: course.level,
+    students: course.students,
+    thumbnail: '🆕',
+    addedDate: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toLocaleDateString('pt-BR'),
+  }));
 
-  const trendingPosts: any[] = [];
+  const featuredPosts = [
+    {
+      id: 1,
+      title: 'Como usar o BotPro para aumentar suas vendas',
+      author: 'Gil WhatsPix',
+      likes: 45,
+      comments: 12,
+      category: 'Bot',
+      thumbnail: '🤖'
+    },
+    {
+      id: 2,
+      title: 'Estratégias de Copywriting para WhatsApp',
+      author: 'Maria Silva',
+      likes: 38,
+      comments: 8,
+      category: 'Marketing',
+      thumbnail: '✍️'
+    },
+    {
+      id: 3,
+      title: 'Funil de Vendas: Do lead ao cliente',
+      author: 'João Santos',
+      likes: 52,
+      comments: 15,
+      category: 'Vendas',
+      thumbnail: '💰'
+    }
+  ];
 
   return (
     <div className="space-y-6">
@@ -98,60 +136,36 @@ export const DashboardPage = () => {
         </p>
       </div>
 
-      {/* Stats da Comunidade */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {communityStats.map((stat, index) => {
-          const Icon = stat.icon;
-          return (
+      {/* Últimas Aulas - Para Continuar Assistindo */}
+      <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <GraduationCap size={22} className="text-[#25d366]" />
+            Últimas Aulas - Continue Assistindo
+          </h3>
+          <Link
+            to="/membros"
+            className="text-[#075e54] hover:text-[#25d366] text-sm font-medium flex items-center gap-1 transition"
+          >
+            Ver todas
+            <ArrowRight size={16} />
+          </Link>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {latestClasses.map((classItem) => (
             <div
-              key={index}
-              className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition"
+              key={classItem.id}
+              className="bg-gray-50 rounded-xl p-6 hover:shadow-lg transition cursor-pointer"
+              onClick={() => navigate('/membros')}
             >
-              <div className={`h-2 bg-gradient-to-r ${stat.color}`}></div>
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <div className={`p-3 rounded-lg bg-gradient-to-br ${stat.color}`}>
-                    <Icon size={24} className="text-white" />
-                  </div>
-                </div>
-                <p className="text-gray-600 text-sm font-medium mb-1">{stat.label}</p>
-                <p className="text-3xl font-bold text-gray-900 mb-2">{stat.value}</p>
-                <p className="text-xs text-gray-500">{stat.trend}</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Últimas Aulas */}
-        <div className="lg:col-span-2 bg-white rounded-xl shadow-lg p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <GraduationCap size={22} className="text-[#25d366]" />
-              Últimas Aulas
-            </h3>
-            <Link
-              to="/classes"
-              className="text-[#075e54] hover:text-[#25d366] text-sm font-medium flex items-center gap-1 transition"
-            >
-              Ver todas
-              <ArrowRight size={16} />
-            </Link>
-          </div>
-          
-          <div className="space-y-4">
-            {latestClasses.map((classItem) => (
-              <div
-                key={classItem.id}
-                className="flex items-start gap-4 p-4 rounded-lg border-2 border-gray-100 hover:border-[#25d366] hover:bg-[#25d366]/5 transition cursor-pointer"
-              >
+              <div className="flex items-start gap-4">
                 <div className="flex-shrink-0 w-16 h-16 bg-gradient-to-br from-[#075e54] to-[#128c7e] rounded-lg flex items-center justify-center text-3xl">
                   {classItem.thumbnail}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <h4 className="font-bold text-gray-900">{classItem.title}</h4>
+                    <h4 className="font-bold text-gray-900 truncate">{classItem.title}</h4>
                     {classItem.isNew && (
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-yellow-600 bg-yellow-50 px-2 py-0.5 rounded-full">
                         <Sparkles size={12} />
@@ -160,16 +174,58 @@ export const DashboardPage = () => {
                     )}
                   </div>
                   <p className="text-sm text-gray-600 mb-2">{classItem.instructor}</p>
-                  <div className="flex items-center gap-4 text-xs text-gray-500">
+                  
+                  {/* Barra de Progresso */}
+                  <div className="mb-2">
+                    <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
+                      <span>Progresso</span>
+                      <span>{classItem.progress}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2">
+                      <div
+                        className="bg-[#25d366] h-2 rounded-full transition-all duration-300"
+                        style={{ width: `${classItem.progress}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center justify-between text-xs text-gray-500">
                     <span className="flex items-center gap-1">
                       <Play size={12} />
-                      {classItem.duration}
+                      {classItem.lastLesson}
                     </span>
-                    <span className="px-2 py-0.5 bg-gray-100 rounded">{classItem.level}</span>
-                    <span className="flex items-center gap-1">
-                      <Users size={12} />
-                      {classItem.students} alunos
-                    </span>
+                    <span className="px-2 py-0.5 bg-gray-200 rounded">{classItem.level}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Novidades - Últimas Aulas Adicionadas */}
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h3 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-2">
+            <Sparkles size={22} className="text-[#25d366]" />
+            Novidades - Últimas Aulas Adicionadas
+          </h3>
+          <div className="space-y-4">
+            {newClasses.map((classItem) => (
+              <div
+                key={classItem.id}
+                className="flex items-start gap-3 p-4 rounded-lg border border-gray-100 hover:border-[#25d366] hover:bg-[#25d366]/5 transition cursor-pointer"
+                onClick={() => navigate('/membros')}
+              >
+                <div className="flex-shrink-0 w-12 h-12 bg-gradient-to-br from-[#25d366] to-[#128c7e] rounded-lg flex items-center justify-center text-2xl">
+                  {classItem.thumbnail}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-gray-900 text-sm mb-1 truncate">{classItem.title}</h4>
+                  <p className="text-xs text-gray-600 mb-2">{classItem.instructor}</p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-gray-500">Adicionado em {classItem.addedDate}</span>
+                    <span className="text-xs font-medium text-[#075e54]">{classItem.level}</span>
                   </div>
                 </div>
               </div>
@@ -177,72 +233,41 @@ export const DashboardPage = () => {
           </div>
         </div>
 
-        {/* Novidades da Comunidade */}
+        {/* Posts em Destaque do Admin */}
         <div className="bg-white rounded-xl shadow-lg p-6">
           <h3 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-            <Sparkles size={22} className="text-[#25d366]" />
-            Novidades
-          </h3>
-          <div className="space-y-4">
-            {communityNews.map((news) => {
-              const Icon = news.icon;
-              return (
-                <div key={news.id} className="pb-4 border-b last:border-0">
-                  <div className="flex items-start gap-3">
-                    <div className={`flex-shrink-0 w-10 h-10 ${news.color} rounded-lg flex items-center justify-center`}>
-                      <Icon size={18} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-gray-900 mb-1">{news.title}</p>
-                      <p className="text-xs text-gray-600 mb-2">{news.description}</p>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-gray-400">{news.date}</span>
-                        <span className="text-xs font-medium text-[#075e54]">{news.category}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Posts em Destaque */}
-      <div className="bg-white rounded-xl shadow-lg p-6">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <TrendingUp size={22} className="text-[#25d366]" />
             Posts em Destaque
           </h3>
-          <Link
-            to="/dashboard"
-            className="text-[#075e54] hover:text-[#25d366] text-sm font-medium flex items-center gap-1 transition"
-          >
-            Ver dashboard
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {trendingPosts.map((post, index) => (
-            <div
-              key={index}
-              className="p-4 rounded-lg border-2 border-gray-100 hover:border-[#25d366] hover:bg-[#25d366]/5 transition cursor-pointer"
-            >
-              <h4 className="font-bold text-gray-900 text-sm mb-2 line-clamp-2">{post.title}</h4>
-              <p className="text-xs text-gray-600 mb-3">por {post.author}</p>
-              <div className="flex items-center gap-4 text-xs text-gray-500">
-                <span className="flex items-center gap-1">
-                  <Heart size={12} className="text-red-500" />
-                  {post.likes}
-                </span>
-                <span className="flex items-center gap-1">
-                  <MessageSquare size={12} />
-                  {post.comments}
-                </span>
+          <div className="space-y-4">
+            {featuredPosts.map((post) => (
+              <div
+                key={post.id}
+                className="p-4 rounded-lg border-2 border-gray-100 hover:border-[#25d366] hover:bg-[#25d366]/5 transition cursor-pointer"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex-shrink-0 w-10 h-10 bg-gradient-to-br from-[#075e54] to-[#128c7e] rounded-lg flex items-center justify-center text-xl">
+                    {post.thumbnail}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-bold text-gray-900 text-sm mb-1 line-clamp-2">{post.title}</h4>
+                    <p className="text-xs text-gray-600 mb-2">por {post.author}</p>
+                    <div className="flex items-center gap-4 text-xs text-gray-500">
+                      <span className="flex items-center gap-1">
+                        <Heart size={12} className="text-red-500" />
+                        {post.likes}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <MessageSquare size={12} />
+                        {post.comments}
+                      </span>
+                      <span className="px-2 py-0.5 bg-gray-100 rounded text-xs">{post.category}</span>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
 
@@ -250,13 +275,13 @@ export const DashboardPage = () => {
       <div className="bg-gradient-to-r from-[#25d366] to-[#128c7e] rounded-xl p-6 text-white">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-xl font-bold mb-2">Pronto para começar?</h3>
+            <h3 className="text-xl font-bold mb-2">Pronto para continuar aprendendo?</h3>
             <p className="text-white/90">
-              Explore as aulas, participe do fórum e faça parte da comunidade!
+              Explore as aulas, participe das novidades e veja os posts em destaque!
             </p>
           </div>
           <Link
-            to="/classes"
+            to="/membros"
             className="bg-white text-[#075e54] px-6 py-3 rounded-lg font-medium hover:bg-gray-100 transition whitespace-nowrap"
           >
             Ver Aulas

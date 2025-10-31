@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Edit2, Save, Award, Star, MessageSquare, Trophy } from 'lucide-react';
+import { Edit2, Save, Award, Star, MessageSquare, Trophy, Settings, Crown, Shield } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 export const ProfilePage = () => {
@@ -54,14 +54,23 @@ export const ProfilePage = () => {
     );
   }
 
+  const isAdmin = user?.role === 'admin' || (profile?.level ?? 0) >= 10;
+
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-        <div className="bg-gradient-to-r from-[#075e54] to-[#128c7e] h-32"></div>
+        <div className={`${isAdmin ? 'bg-gradient-to-r from-purple-600 to-indigo-600' : 'bg-gradient-to-r from-[#075e54] to-[#128c7e]'} h-32`}></div>
         <div className="px-6 pb-6">
           <div className="flex items-end justify-between -mt-16 mb-4">
-            <div className="w-32 h-32 bg-gradient-to-br from-[#25d366] to-[#128c7e] rounded-full border-4 border-white flex items-center justify-center text-white font-bold text-5xl shadow-xl">
-              {profile.display_name.charAt(0).toUpperCase()}
+            <div className="relative">
+              <div className={`w-32 h-32 ${isAdmin ? 'bg-gradient-to-br from-purple-600 to-indigo-600' : 'bg-gradient-to-br from-[#25d366] to-[#128c7e]'} rounded-full border-4 border-white flex items-center justify-center text-white font-bold text-5xl shadow-xl`}>
+                {profile.display_name.charAt(0).toUpperCase()}
+              </div>
+              {isAdmin && (
+                <div className="absolute -top-2 -right-2 w-8 h-8 bg-yellow-500 rounded-full flex items-center justify-center">
+                  <Crown size={16} className="text-white" />
+                </div>
+              )}
             </div>
             <button
               onClick={() => isEditing ? handleSave() : setIsEditing(true)}
@@ -116,7 +125,15 @@ export const ProfilePage = () => {
             </div>
           ) : (
             <div>
-              <h2 className="text-2xl font-bold text-gray-900">{profile.display_name}</h2>
+              <div className="flex items-center gap-2 mb-2">
+                <h2 className="text-2xl font-bold text-gray-900">{profile.display_name}</h2>
+                {isAdmin && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-purple-600 bg-purple-50 px-2 py-1 rounded-full">
+                    <Shield size={12} />
+                    ADMIN
+                  </span>
+                )}
+              </div>
               <p className="text-gray-600">@{profile.username}</p>
               {profile.bio && (
                 <p className="mt-3 text-gray-700">{profile.bio}</p>
@@ -161,38 +178,78 @@ export const ProfilePage = () => {
             </h3>
           </div>
           <div className="text-center">
-            <p className="text-4xl font-bold text-[#075e54]">0</p>
+            <p className="text-4xl font-bold text-[#075e54]">{isAdmin ? '∞' : '0'}</p>
             <p className="text-gray-600 text-sm mt-1">conquistadas</p>
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-lg p-6">
-        <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
-          <Award size={20} />
-          Suas Conquistas
-        </h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {['Novato', 'Participativo', 'Influenciador', 'Especialista', 'Mestre', 'Criador', 'Professor', 'Mentor'].map((badge, index) => (
-            <div
-              key={badge}
-              className={`p-4 rounded-lg border-2 text-center transition ${
-                index === 0
-                  ? 'bg-[#25d366]/10 border-[#25d366]'
-                  : 'bg-gray-50 border-gray-200 opacity-50'
-              }`}
-            >
-              <div className="text-3xl mb-2">
-                {index === 0 ? '🎖️' : '🔒'}
+      {/* Badges Especiais para Admin */}
+      {isAdmin && (
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <Crown size={20} />
+            Badges de Administrador
+          </h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { name: 'Super Admin', icon: '👑', unlocked: true },
+              { name: 'Criador', icon: '🎨', unlocked: true },
+              { name: 'Mentor', icon: '🎓', unlocked: true },
+              { name: 'Líder', icon: '🌟', unlocked: true },
+              { name: 'Inovador', icon: '💡', unlocked: true },
+              { name: 'Estrategista', icon: '🎯', unlocked: true },
+              { name: 'Comunidade', icon: '🤝', unlocked: true },
+              { name: 'Sucesso', icon: '🚀', unlocked: true }
+            ].map((badge, index) => (
+              <div
+                key={index}
+                className={`p-4 rounded-lg border-2 text-center transition ${
+                  badge.unlocked
+                    ? 'bg-purple-50 border-purple-500'
+                    : 'bg-gray-50 border-gray-200 opacity-50'
+                }`}
+              >
+                <div className="text-3xl mb-2">{badge.icon}</div>
+                <p className="text-sm font-medium text-gray-900">{badge.name}</p>
+                {badge.unlocked && (
+                  <p className="text-xs text-purple-600 mt-1">Desbloqueado</p>
+                )}
               </div>
-              <p className="text-sm font-medium text-gray-900">{badge}</p>
-              {index === 0 && (
-                <p className="text-xs text-gray-600 mt-1">Conquistada!</p>
-              )}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Badges para Usuário Comum */}
+      {!isAdmin && (
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <Award size={20} />
+            Suas Conquistas
+          </h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {['Novato', 'Participativo', 'Influenciador', 'Especialista', 'Mestre', 'Criador', 'Professor', 'Mentor'].map((badge, index) => (
+              <div
+                key={badge}
+                className={`p-4 rounded-lg border-2 text-center transition ${
+                  index === 0
+                    ? 'bg-[#25d366]/10 border-[#25d366]'
+                    : 'bg-gray-50 border-gray-200 opacity-50'
+                }`}
+              >
+                <div className="text-3xl mb-2">
+                  {index === 0 ? '🎖️' : '🔒'}
+                </div>
+                <p className="text-sm font-medium text-gray-900">{badge}</p>
+                {index === 0 && (
+                  <p className="text-xs text-gray-600 mt-1">Conquistada!</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl shadow-lg p-6">
         <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
