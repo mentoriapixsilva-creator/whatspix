@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Bot, Save, Plus, Trash2, MessageSquare, Settings, Zap } from 'lucide-react';
+import { Bot, Save, Plus, Trash2, MessageSquare, Settings, Zap, Edit, X, Video, Upload } from 'lucide-react';
 
 interface BotMessage {
   id: string;
@@ -9,10 +9,24 @@ interface BotMessage {
   active: boolean;
 }
 
+interface BotConfig {
+  description: string;
+  videoUrl: string;
+}
+
 export const AdminBotPage = () => {
   const [messages, setMessages] = useState<BotMessage[]>([]);
+  const [botConfig, setBotConfig] = useState<BotConfig>({
+    description: '',
+    videoUrl: ''
+  });
   const [loading, setLoading] = useState(true);
   const [newMessage, setNewMessage] = useState({ trigger: '', response: '', category: 'general' });
+  const [showConfigModal, setShowConfigModal] = useState(false);
+  const [editingConfig, setEditingConfig] = useState<BotConfig>({
+    description: '',
+    videoUrl: ''
+  });
 
   useEffect(() => {
     // Mock data para demonstração
@@ -40,8 +54,14 @@ export const AdminBotPage = () => {
       }
     ];
 
+    const mockConfig: BotConfig = {
+      description: 'O BotPro é uma ferramenta poderosa de automação para WhatsApp Business que permite criar respostas automáticas, gerenciar funis de vendas e oferecer suporte 24/7 para seus clientes.',
+      videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ'
+    };
+
     setTimeout(() => {
       setMessages(mockMessages);
+      setBotConfig(mockConfig);
       setLoading(false);
     }, 1000);
   }, []);
@@ -68,6 +88,16 @@ export const AdminBotPage = () => {
     setMessages(messages.filter(msg => msg.id !== id));
   };
 
+  const handleSaveConfig = () => {
+    setBotConfig(editingConfig);
+    setShowConfigModal(false);
+  };
+
+  const openConfigModal = () => {
+    setEditingConfig(botConfig);
+    setShowConfigModal(true);
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-64">
@@ -82,7 +112,7 @@ export const AdminBotPage = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Configurar Bot</h1>
-          <p className="text-gray-600">Gerencie as respostas automáticas do bot</p>
+          <p className="text-gray-600">Gerencie as respostas automáticas e configurações do bot</p>
         </div>
         <button className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition">
           <Save size={20} />
@@ -107,6 +137,44 @@ export const AdminBotPage = () => {
               ● Online
             </span>
             <p className="text-sm text-gray-500 mt-1">Última atualização: 2 min atrás</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Bot Configuration */}
+      <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <Settings size={20} />
+            Configurações do Bot
+          </h2>
+          <button
+            onClick={openConfigModal}
+            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
+          >
+            <Edit size={16} />
+            Editar Configuração
+          </button>
+        </div>
+        
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div>
+            <h3 className="font-semibold text-gray-900 mb-2">Descrição</h3>
+            <p className="text-gray-600 text-sm leading-relaxed">
+              {botConfig.description}
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-gray-900 mb-2">Vídeo Tutorial</h3>
+            <div className="aspect-video bg-gray-900 rounded-lg overflow-hidden">
+              <iframe
+                src={botConfig.videoUrl}
+                className="w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                title="Como usar o Bot"
+              ></iframe>
+            </div>
           </div>
         </div>
       </div>
@@ -235,6 +303,62 @@ export const AdminBotPage = () => {
           </button>
         </div>
       </div>
+
+      {/* Config Modal */}
+      {showConfigModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Configurar Bot</h3>
+              <button
+                onClick={() => setShowConfigModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição do Bot</label>
+                <textarea
+                  value={editingConfig.description}
+                  onChange={(e) => setEditingConfig({ ...editingConfig, description: e.target.value })}
+                  rows={4}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descreva como o bot funciona e seus principais recursos..."
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">URL do Vídeo Tutorial (Embed)</label>
+                <input
+                  type="text"
+                  value={editingConfig.videoUrl}
+                  onChange={(e) => setEditingConfig({ ...editingConfig, videoUrl: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="https://www.youtube.com/embed/VIDEO_ID"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Use o link de embed do YouTube para o vídeo tutorial
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowConfigModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleSaveConfig}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                >
+                  Salvar Configuração
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

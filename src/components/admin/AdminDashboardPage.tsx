@@ -16,7 +16,10 @@ import {
   BarChart3,
   Settings,
   LogOut,
-  Home
+  Home,
+  Activity,
+  Clock,
+  Star
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { loadSharedCourses, SharedCourse } from '../../services/dataService';

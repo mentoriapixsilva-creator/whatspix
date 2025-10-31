@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Tag, Plus, Edit, Trash2, Search, Filter, Copy, ExternalLink } from 'lucide-react';
+import { Tag, Plus, Edit, Trash2, Search, Filter, Copy, ExternalLink, X, Check } from 'lucide-react';
 
 interface Offer {
   id: string;
@@ -16,6 +16,17 @@ export const AdminOffersPage = () => {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    category: 'Vendas',
+    botLink: '',
+    status: 'active' as 'active' | 'inactive'
+  });
 
   useEffect(() => {
     // Mock data para demonstração
@@ -25,7 +36,7 @@ export const AdminOffersPage = () => {
         name: 'Funil de Vendas - WhatsApp Business',
         description: 'Funil completo para capturar leads e converter vendas',
         category: 'Vendas',
-        botLink: 'https://wa.me/5511999999999?text=Olá! Tenho interesse no funil',
+        botLink: 'https://wa.me/5511999999999?text=Olá! Tenho interesse no funil de vendas',
         conversionRate: '78%',
         status: 'active',
         createdAt: '2024-01-15'
@@ -35,7 +46,7 @@ export const AdminOffersPage = () => {
         name: 'Funil de Nutrição - Conteúdo',
         description: 'Funil para nutrir leads com conteúdo relevante',
         category: 'Marketing',
-        botLink: 'https://wa.me/5511999999999?text=Olá! Quero saber mais',
+        botLink: 'https://wa.me/5511999999999?text=Olá! Quero saber mais sobre o funil de nutrição',
         conversionRate: '65%',
         status: 'active',
         createdAt: '2024-01-20'
@@ -53,13 +64,62 @@ export const AdminOffersPage = () => {
     offer.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleCopyLink = async (link: string) => {
+  const handleCreateOffer = () => {
+    if (!formData.name || !formData.botLink) return;
+
+    const newOffer: Offer = {
+      id: Date.now().toString(),
+      ...formData,
+      conversionRate: '0%',
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+
+    setOffers([...offers, newOffer]);
+    setShowCreateModal(false);
+    setFormData({ name: '', description: '', category: 'Vendas', botLink: '', status: 'active' });
+  };
+
+  const handleEditOffer = () => {
+    if (!selectedOffer || !formData.name || !formData.botLink) return;
+
+    const updatedOffers = offers.map(offer =>
+      offer.id === selectedOffer.id
+        ? { ...offer, ...formData }
+        : offer
+    );
+
+    setOffers(updatedOffers);
+    setShowEditModal(false);
+    setSelectedOffer(null);
+    setFormData({ name: '', description: '', category: 'Vendas', botLink: '', status: 'active' });
+  };
+
+  const handleDeleteOffer = (offerId: string) => {
+    if (window.confirm('Tem certeza que deseja excluir esta oferta?')) {
+      setOffers(offers.filter(offer => offer.id !== offerId));
+    }
+  };
+
+  const handleCopyLink = async (offerId: string, botLink: string) => {
     try {
-      await navigator.clipboard.writeText(link);
-      alert('Link copiado com sucesso!');
+      await navigator.clipboard.writeText(botLink);
+      setCopiedId(offerId);
+      setTimeout(() => setCopiedId(null), 2000);
     } catch (error) {
       console.error('Erro ao copiar link:', error);
     }
+  };
+
+  const openEditModal = (offer: Offer) => {
+    setSelectedOffer(offer);
+    setFormData({
+      name: offer.name,
+      description: offer.description,
+      category: offer.category,
+      botLink: offer.botLink,
+      status: offer.status
+    });
+    setShowEditModal(true);
   };
 
   if (loading) {
@@ -78,7 +138,10 @@ export const AdminOffersPage = () => {
           <h1 className="text-2xl font-bold text-gray-900">Gerenciar Ofertas</h1>
           <p className="text-gray-600">Crie e gerencie os funis de ofertas para o bot</p>
         </div>
-        <button className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition">
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
+        >
           <Plus size={20} />
           Nova Oferta
         </button>
@@ -183,11 +246,11 @@ export const AdminOffersPage = () => {
                         {offer.botLink}
                       </code>
                       <button
-                        onClick={() => handleCopyLink(offer.botLink)}
+                        onClick={() => handleCopyLink(offer.id, offer.botLink)}
                         className="text-purple-600 hover:text-purple-800"
                         title="Copiar link"
                       >
-                        <Copy size={16} />
+                        {copiedId === offer.id ? <Check size={16} /> : <Copy size={16} />}
                       </button>
                     </div>
                   </td>
@@ -205,15 +268,29 @@ export const AdminOffersPage = () => {
                   </td>
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-2">
-                      <button className="text-blue-600 hover:text-blue-800" title="Editar">
+                      <button
+                        onClick={() => openEditModal(offer)}
+                        className="text-blue-600 hover:text-blue-800"
+                        title="Editar"
+                      >
                         <Edit size={16} />
                       </button>
-                      <button className="text-red-600 hover:text-red-800" title="Excluir">
+                      <button
+                        onClick={() => handleDeleteOffer(offer.id)}
+                        className="text-red-600 hover:text-red-800"
+                        title="Excluir"
+                      >
                         <Trash2 size={16} />
                       </button>
-                      <button className="text-purple-600 hover:text-purple-800" title="Testar">
+                      <a
+                        href={offer.botLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-purple-600 hover:text-purple-800"
+                        title="Testar"
+                      >
                         <ExternalLink size={16} />
-                      </button>
+                      </a>
                     </div>
                   </td>
                 </tr>
@@ -229,6 +306,186 @@ export const AdminOffersPage = () => {
           </div>
         )}
       </div>
+
+      {/* Create Offer Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Nova Oferta</h3>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Nome do Funil</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Ex: Funil de Vendas Completo"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição (opcional)</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descrição do funil"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Categoria</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                >
+                  <option value="Vendas">Vendas</option>
+                  <option value="Marketing">Marketing</option>
+                  <option value="Lançamento">Lançamento</option>
+                  <option value="Serviços">Serviços</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Link do Funil</label>
+                <textarea
+                  value={formData.botLink}
+                  onChange={(e) => setFormData({ ...formData, botLink: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="https://wa.me/5511999999999?text=Olá! Tenho interesse"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Este não é necessariamente um link de internet, mas um texto copiável
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+                <select
+                  value={formData.status}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                >
+                  <option value="active">Ativa</option>
+                  <option value="inactive">Inativa</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleCreateOffer}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                >
+                  Criar Oferta
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Offer Modal */}
+      {showEditModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Editar Oferta</h3>
+              <button
+                onClick={() => setShowEditModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Nome do Funil</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Ex: Funil de Vendas Completo"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição (opcional)</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descrição do funil"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Categoria</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                >
+                  <option value="Vendas">Vendas</option>
+                  <option value="Marketing">Marketing</option>
+                  <option value="Lançamento">Lançamento</option>
+                  <option value="Serviços">Serviços</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Link do Funil</label>
+                <textarea
+                  value={formData.botLink}
+                  onChange={(e) => setFormData({ ...formData, botLink: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="https://wa.me/5511999999999?text=Olá! Tenho interesse"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Este não é necessariamente um link de internet, mas um texto copiável
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+                <select
+                  value={formData.status}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                >
+                  <option value="active">Ativa</option>
+                  <option value="inactive">Inativa</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowEditModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleEditOffer}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                >
+                  Salvar Alterações
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

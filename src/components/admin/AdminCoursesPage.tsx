@@ -1,13 +1,51 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Eye, EyeOff, Search, Filter } from 'lucide-react';
-import { loadSharedCourses, SharedCourse, addAdminCourse, updateAdminCourse, deleteAdminCourse } from '../../services/dataService';
+import { Plus, Edit, Trash2, Eye, EyeOff, Search, Filter, X, ChevronDown, ChevronRight, Video, FileText, Link } from 'lucide-react';
+import { loadSharedCourses, SharedCourse, saveAdminCourses } from '../../services/dataService';
+
+interface Module {
+  id: string;
+  name: string;
+  image: string;
+  title: string;
+  description: string;
+  order: number;
+  lessons: Lesson[];
+}
+
+interface Lesson {
+  id: string;
+  title: string;
+  description?: string;
+  videoUrl: string;
+  materials?: Material[];
+  published: boolean;
+}
+
+interface Material {
+  id: string;
+  name: string;
+  type: 'file' | 'link';
+  url: string;
+}
 
 export const AdminCoursesPage = () => {
   const [courses, setCourses] = useState<SharedCourse[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editingCourse, setEditingCourse] = useState<SharedCourse | null>(null);
+  const [showCreateModuleModal, setShowCreateModuleModal] = useState(false);
+  const [showCreateLessonModal, setShowCreateLessonModal] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState<SharedCourse | null>(null);
+  const [selectedModule, setSelectedModule] = useState<Module | null>(null);
+  const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
+  
+  // Form states
+  const [newModule, setNewModule] = useState({ name: '', image: '', title: '', description: '' });
+  const [newLesson, setNewLesson] = useState({ 
+    title: '', 
+    description: '', 
+    videoUrl: '', 
+    materials: [] as Material[] 
+  });
 
   useEffect(() => {
     const loadCourses = async () => {
@@ -30,28 +68,87 @@ export const AdminCoursesPage = () => {
     course.instructor.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleTogglePublished = async (course: SharedCourse) => {
-    try {
-      const updatedCourse = await updateAdminCourse(course.id, {
-        published: !course.published
-      });
-      if (updatedCourse) {
-        setCourses(courses.map(c => c.id === course.id ? updatedCourse : c));
-      }
-    } catch (error) {
-      console.error('Erro ao atualizar curso:', error);
-    }
+  const handleCreateModule = () => {
+    if (!selectedCourse || !newModule.name || !newModule.title) return;
+
+    const module: Module = {
+      id: Date.now().toString(),
+      ...newModule,
+      order: (selectedCourse.modules?.length || 0) + 1,
+      lessons: []
+    };
+
+    const updatedCourse = {
+      ...selectedCourse,
+      modules: [...(selectedCourse.modules || []), module]
+    };
+
+    const updatedCourses = courses.map(c => c.id === selectedCourse.id ? updatedCourse : c);
+    setCourses(updatedCourses);
+    saveAdminCourses(updatedCourses);
+    
+    setShowCreateModuleModal(false);
+    setNewModule({ name: '', image: '', title: '', description: '' });
   };
 
-  const handleDelete = async (courseId: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este curso?')) {
-      try {
-        await deleteAdminCourse(courseId);
-        setCourses(courses.filter(c => c.id !== courseId));
-      } catch (error) {
-        console.error('Erro ao excluir curso:', error);
-      }
+  const handleCreateLesson = () => {
+    if (!selectedCourse || !selectedModule || !newLesson.title || !newLesson.videoUrl) return;
+
+    const lesson: Lesson = {
+      id: Date.now().toString(),
+      ...newLesson,
+      published: false
+    };
+
+    const updatedModule = {
+      ...selectedModule,
+      lessons: [...selectedModule.lessons, lesson]
+    };
+
+    const updatedCourse = {
+      ...selectedCourse,
+      modules: selectedCourse.modules?.map(m => m.id === selectedModule.id ? updatedModule : m) || [updatedModule]
+    };
+
+    const updatedCourses = courses.map(c => c.id === selectedCourse.id ? updatedCourse : c);
+    setCourses(updatedCourses);
+    saveAdminCourses(updatedCourses);
+    
+    setShowCreateLessonModal(false);
+    setNewLesson({ title: '', description: '', videoUrl: '', materials: [] });
+  };
+
+  const toggleModule = (moduleId: string) => {
+    const newExpanded = new Set(expandedModules);
+    if (newExpanded.has(moduleId)) {
+      newExpanded.delete(moduleId);
+    } else {
+      newExpanded.add(moduleId);
     }
+    setExpandedModules(newExpanded);
+  };
+
+  const addMaterial = () => {
+    setNewLesson({
+      ...newLesson,
+      materials: [...newLesson.materials, {
+        id: Date.now().toString(),
+        name: '',
+        type: 'link',
+        url: ''
+      }]
+    });
+  };
+
+  const updateMaterial = (index: number, field: keyof Material, value: string) => {
+    const updatedMaterials = [...newLesson.materials];
+    updatedMaterials[index] = { ...updatedMaterials[index], [field]: value };
+    setNewLesson({ ...newLesson, materials: updatedMaterials });
+  };
+
+  const removeMaterial = (index: number) => {
+    const updatedMaterials = newLesson.materials.filter((_, i) => i !== index);
+    setNewLesson({ ...newLesson, materials: updatedMaterials });
   };
 
   if (loading) {
@@ -68,10 +165,29 @@ export const AdminCoursesPage = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Gerenciar Cursos</h1>
-          <p className="text-gray-600">Crie, edite e gerencie todos os cursos da plataforma</p>
+          <p className="text-gray-600">Crie módulos e aulas para seus cursos</p>
         </div>
         <button
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => {
+            const newCourse = {
+              id: Date.now().toString(),
+              title: 'Novo Curso',
+              description: 'Descrição do novo curso',
+              instructor: 'Administrador',
+              duration: '0 horas',
+              level: 'Básico',
+              thumbnail: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&h=600&fit=crop',
+              students: 0,
+              rating: 0,
+              price: 'R$ 0,00',
+              published: false,
+              createdAt: new Date().toISOString(),
+              modules: []
+            };
+            const updatedCourses = [...courses, newCourse];
+            setCourses(updatedCourses);
+            saveAdminCourses(updatedCourses);
+          }}
           className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
         >
           <Plus size={20} />
@@ -99,100 +215,319 @@ export const AdminCoursesPage = () => {
         </div>
       </div>
 
-      {/* Courses Table */}
-      <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Curso</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Instrutor</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Alunos</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Avaliação</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Preço</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Status</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {filteredCourses.map((course) => (
-                <tr key={course.id} className="hover:bg-gray-50">
-                  <td className="py-4 px-6">
-                    <div>
-                      <p className="font-medium text-gray-900">{course.title}</p>
-                      <p className="text-sm text-gray-600">{course.level}</p>
+      {/* Courses List */}
+      <div className="space-y-6">
+        {filteredCourses.map((course) => (
+          <div key={course.id} className="bg-white rounded-xl shadow-lg overflow-hidden">
+            {/* Course Header */}
+            <div className="bg-gradient-to-r from-purple-600 to-indigo-600 p-6 text-white">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <img
+                    src={course.thumbnail}
+                    alt={course.title}
+                    className="w-16 h-16 rounded-lg object-cover"
+                  />
+                  <div>
+                    <h3 className="text-xl font-bold">{course.title}</h3>
+                    <p className="text-white/80">{course.instructor}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedCourse(course)}
+                    className="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition"
+                  >
+                    Gerenciar Módulos
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Modules Section */}
+            {selectedCourse?.id === course.id && (
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="text-lg font-bold text-gray-900">Módulos</h4>
+                  <button
+                    onClick={() => setShowCreateModuleModal(true)}
+                    className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition"
+                  >
+                    <Plus size={16} />
+                    Criar Módulo
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {course.modules?.map((module) => (
+                    <div key={module.id} className="border border-gray-200 rounded-lg overflow-hidden">
+                      {/* Module Header */}
+                      <div
+                        className="flex items-center justify-between p-4 bg-gray-50 cursor-pointer hover:bg-gray-100 transition"
+                        onClick={() => toggleModule(module.id)}
+                      >
+                        <div className="flex items-center gap-3">
+                          {expandedModules.has(module.id) ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
+                          <div className="w-12 h-12 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-lg flex items-center justify-center text-2xl">
+                            {module.image || '📚'}
+                          </div>
+                          <div>
+                            <h5 className="font-bold text-gray-900">{module.title}</h5>
+                            <p className="text-sm text-gray-600">{module.description}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedModule(module);
+                              setShowCreateLessonModal(true);
+                            }}
+                            className="bg-blue-600 text-white px-3 py-1 rounded-lg hover:bg-blue-700 transition text-sm"
+                          >
+                            <Plus size={14} className="inline mr-1" />
+                            Adicionar Aula
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Lessons */}
+                      {expandedModules.has(module.id) && (
+                        <div className="border-t border-gray-200">
+                          {module.lessons.map((lesson, index) => (
+                            <div
+                              key={lesson.id}
+                              className={`flex items-center justify-between p-4 hover:bg-gray-50 ${
+                                index !== module.lessons.length - 1 ? 'border-b border-gray-100' : ''
+                              }`}
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
+                                  <Video size={16} className="text-gray-600" />
+                                </div>
+                                <div>
+                                  <h6 className="font-medium text-gray-900">{lesson.title}</h6>
+                                  {lesson.description && (
+                                    <p className="text-sm text-gray-600">{lesson.description}</p>
+                                  )}
+                                  {lesson.materials && lesson.materials.length > 0 && (
+                                    <p className="text-xs text-gray-500">
+                                      {lesson.materials.length} material(ais)
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className={`text-xs px-2 py-1 rounded-full ${
+                                  lesson.published 
+                                    ? 'bg-green-100 text-green-800' 
+                                    : 'bg-yellow-100 text-yellow-800'
+                                }`}>
+                                  {lesson.published ? 'Publicado' : 'Rascunho'}
+                                </span>
+                                <button className="text-blue-600 hover:text-blue-800">
+                                  <Edit size={16} />
+                                </button>
+                                <button className="text-red-600 hover:text-red-800">
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </td>
-                  <td className="py-4 px-6 text-sm text-gray-700">{course.instructor}</td>
-                  <td className="py-4 px-6 text-sm text-gray-700">{course.students}</td>
-                  <td className="py-4 px-6 text-sm text-gray-700">{course.rating}</td>
-                  <td className="py-4 px-6 text-sm font-medium text-gray-900">{course.price}</td>
-                  <td className="py-4 px-6">
-                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                      course.published 
-                        ? 'bg-green-100 text-green-800' 
-                        : 'bg-yellow-100 text-yellow-800'
-                    }`}>
-                      {course.published ? 'Publicado' : 'Rascunho'}
-                    </span>
-                  </td>
-                  <td className="py-4 px-6">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setEditingCourse(course)}
-                        className="text-blue-600 hover:text-blue-800"
-                        title="Editar"
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Create Module Modal */}
+      {showCreateModuleModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Criar Módulo</h3>
+              <button
+                onClick={() => setShowCreateModuleModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Nome do Módulo</label>
+                <input
+                  type="text"
+                  value={newModule.name}
+                  onChange={(e) => setNewModule({ ...newModule, name: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Ex: Módulo 1"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Ícone/Foto</label>
+                <input
+                  type="text"
+                  value={newModule.image}
+                  onChange={(e) => setNewModule({ ...newModule, image: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Ex: 📚 ou URL da imagem"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Título</label>
+                <input
+                  type="text"
+                  value={newModule.title}
+                  onChange={(e) => setNewModule({ ...newModule, title: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Título do módulo"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição</label>
+                <textarea
+                  value={newModule.description}
+                  onChange={(e) => setNewModule({ ...newModule, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descrição do módulo"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowCreateModuleModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleCreateModule}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                >
+                  Criar Módulo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Lesson Modal */}
+      {showCreateLessonModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Adicionar Aula</h3>
+              <button
+                onClick={() => setShowCreateLessonModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Título da Aula</label>
+                <input
+                  type="text"
+                  value={newLesson.title}
+                  onChange={(e) => setNewLesson({ ...newLesson, title: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Título da aula"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Descrição (opcional)</label>
+                <textarea
+                  value={newLesson.description}
+                  onChange={(e) => setNewLesson({ ...newLesson, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Descrição da aula"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">URL do Vídeo (Embed)</label>
+                <input
+                  type="text"
+                  value={newLesson.videoUrl}
+                  onChange={(e) => setNewLesson({ ...newLesson, videoUrl: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="https://www.youtube.com/embed/VIDEO_ID"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Use o link de embed do YouTube ou outra plataforma
+                </p>
+              </div>
+              
+              {/* Materials Section */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm font-medium text-gray-700">Materiais (opcional)</label>
+                  <button
+                    onClick={addMaterial}
+                    className="text-purple-600 hover:text-purple-700 text-sm"
+                  >
+                    <Plus size={16} className="inline mr-1" />
+                    Adicionar Material
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {newLesson.materials.map((material, index) => (
+                    <div key={material.id} className="flex items-center gap-2 p-3 border border-gray-200 rounded-lg">
+                      <select
+                        value={material.type}
+                        onChange={(e) => updateMaterial(index, 'type', e.target.value)}
+                        className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
                       >
-                        <Edit size={16} />
-                      </button>
+                        <option value="link">Link</option>
+                        <option value="file">Arquivo</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={material.name}
+                        onChange={(e) => updateMaterial(index, 'name', e.target.value)}
+                        placeholder="Nome do material"
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={material.url}
+                        onChange={(e) => updateMaterial(index, 'url', e.target.value)}
+                        placeholder="URL ou link"
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      />
                       <button
-                        onClick={() => handleTogglePublished(course)}
-                        className={course.published ? "text-yellow-600 hover:text-yellow-800" : "text-green-600 hover:text-green-800"}
-                        title={course.published ? "Despublicar" : "Publicar"}
-                      >
-                        {course.published ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                      <button
-                        onClick={() => handleDelete(course.id)}
+                        onClick={() => removeMaterial(index)}
                         className="text-red-600 hover:text-red-800"
-                        title="Excluir"
                       >
                         <Trash2 size={16} />
                       </button>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        
-        {filteredCourses.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-gray-500">Nenhum curso encontrado</p>
-          </div>
-        )}
-      </div>
+                  ))}
+                </div>
+              </div>
 
-      {/* Create/Edit Modal Placeholder */}
-      {showCreateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
-            <h2 className="text-xl font-bold mb-4">Criar Novo Curso</h2>
-            <p className="text-gray-600 mb-4">Funcionalidade de criação de curso será implementada em breve.</p>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2 text-gray-600 hover:text-gray-800"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
-              >
-                Entendido
-              </button>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowCreateLessonModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleCreateLesson}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                >
+                  Adicionar Aula
+                </button>
+              </div>
             </div>
           </div>
         </div>
