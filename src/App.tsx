@@ -3,6 +3,7 @@ import { Suspense, lazy } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Auth } from './components/Auth';
 import { AdminLayout } from './components/admin/AdminLayout';
+import { Layout } from './components/Layout';
 
 // Lazy loading para melhor performance
 const DashboardPage = lazy(() => import('./components/DashboardPage').then(module => ({ default: module.DashboardPage })));
@@ -78,16 +79,16 @@ function AppContent() {
             <Route path="/admin/*" element={<Navigate to="/dashboard" replace />} />
           )}
 
-          {/* Rotas do Site */}
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/membros" element={<ClassesPage />} />
-          <Route path="/offers" element={<OffersHubPage />} />
-          <Route path="/bot" element={<BotPage />} />
-          <Route path="/alunos" element={<AlunosPage />} />
-          <Route path="/loja" element={<LojaPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          {/* Rotas do Site com Layout */}
+          <Route path="/" element={<Layout><Navigate to="/dashboard" replace /></Layout>} />
+          <Route path="/dashboard" element={<Layout><DashboardPage /></Layout>} />
+          <Route path="/membros" element={<Layout><ClassesPage /></Layout>} />
+          <Route path="/offers" element={<Layout><OffersHubPage /></Layout>} />
+          <Route path="/bot" element={<Layout><BotPage /></Layout>} />
+          <Route path="/alunos" element={<Layout><AlunosPage /></Layout>} />
+          <Route path="/loja" element={<Layout><LojaPage /></Layout>} />
+          <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
+          <Route path="*" element={<Layout><Navigate to="/dashboard" replace /></Layout>} />
         </Routes>
       </Suspense>
     </>

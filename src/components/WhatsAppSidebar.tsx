@@ -20,7 +20,7 @@ interface SidebarTab {
 }
 
 interface WhatsAppSidebarProps {
-  // Props removed: unreadNotifications no longer needed
+  // Props removidos: unreadNotifications no longer needed
 }
 
 export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
@@ -72,30 +72,6 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
     }
   ];
 
-  // Adicionar alunos
-  // tabs.push({
-  //   id: '/alunos',
-  //   label: 'Alunos',
-  //   icon: Users,
-  //   avatarColor: 'bg-purple-500'
-  // });
-
-  // Adicionar loja
-  // tabs.push({
-  //   id: '/loja',
-  //   label: 'Loja',
-  //   icon: ShoppingCart,
-  //   avatarColor: 'bg-green-500'
-  // });
-
-  // Adicionar membros
-  // tabs.push({
-  //   id: '/membros',
-  //   label: 'Membros',
-  //   icon: Users,
-  //   avatarColor: 'bg-indigo-500'
-  // });
-
   // Adicionar perfil
   if (user) {
     tabs.push({
@@ -119,12 +95,11 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
   // Descrições personalizadas para cada aba
   const tabDescriptions: { [key: string]: string } = {
     '/dashboard': 'Ver início',
-    // '/aulas': 'Ver aulas disponíveis',
+    '/membros': 'Ver aulas disponíveis',
     '/offers': 'Ver ofertas',
     '/bot': 'Como usar o bot',
     '/alunos': 'Resultados',
     '/loja': 'Compre sua oferta',
-    '/membros': 'Ver aulas disponíveis',
     '/profile': 'Seu perfil',
     '/admin': 'Painel administrativo'
   };
