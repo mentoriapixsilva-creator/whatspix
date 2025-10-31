@@ -340,7 +340,7 @@ export const AdminCoursesPage = () => {
                     onClick={() => setSelectedCourse(course)}
                     className="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition"
                   >
-                    Gerenciar Módulos
+                    Gerenciar Aulas
                   </button>
                 </div>
               </div>
@@ -350,7 +350,7 @@ export const AdminCoursesPage = () => {
             {selectedCourse?.id === course.id && (
               <div className="p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <h4 className="text-lg font-bold text-gray-900">Módulos do Curso</h4>
+                  <h4 className="text-lg font-bold text-gray-900">Aulas do Curso</h4>
                   <button
                     onClick={() => setShowCreateModuleModal(true)}
                     className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition"
