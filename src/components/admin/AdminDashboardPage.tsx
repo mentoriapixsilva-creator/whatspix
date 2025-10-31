@@ -18,7 +18,7 @@ import {
   LogOut,
   Home
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { loadSharedCourses, SharedCourse } from '../../services/dataService';
 
 export const AdminDashboardPage = () => {
@@ -135,7 +135,7 @@ export const AdminDashboardPage = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#25d366]"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
       </div>
     );
   }
@@ -249,27 +249,27 @@ export const AdminDashboardPage = () => {
           <table className="w-full">
             <thead>
               <tr className="border-b border-gray-200">
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Curso</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Instrutor</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Alunos</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Avaliação</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Status</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-gray-700">Ações</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Curso</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Instrutor</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Alunos</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Avaliação</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Status</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Ações</th>
               </tr>
             </thead>
             <tbody>
               {courses.slice(0, 5).map((course) => (
                 <tr key={course.id} className="border-b border-gray-100 hover:bg-gray-50">
-                  <td className="py-3 px-4">
+                  <td className="py-3 px-6">
                     <div>
                       <p className="font-medium text-gray-900">{course.title}</p>
                       <p className="text-sm text-gray-600">{course.level}</p>
                     </div>
                   </td>
-                  <td className="py-3 px-4 text-sm text-gray-700">{course.instructor}</td>
-                  <td className="py-3 px-4 text-sm text-gray-700">{course.students}</td>
-                  <td className="py-3 px-4 text-sm text-gray-700">{course.rating}</td>
-                  <td className="py-3 px-4">
+                  <td className="py-3 px-6 text-sm text-gray-700">{course.instructor}</td>
+                  <td className="py-3 px-6 text-sm text-gray-700">{course.students}</td>
+                  <td className="py-3 px-6 text-sm text-gray-700">{course.rating}</td>
+                  <td className="py-3 px-6">
                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                       course.published 
                         ? 'bg-green-100 text-green-800' 
@@ -278,7 +278,7 @@ export const AdminDashboardPage = () => {
                       {course.published ? 'Publicado' : 'Rascunho'}
                     </span>
                   </td>
-                  <td className="py-3 px-4">
+                  <td className="py-3 px-6">
                     <div className="flex items-center gap-2">
                       <button className="text-blue-600 hover:text-blue-800">
                         <Edit size={16} />
