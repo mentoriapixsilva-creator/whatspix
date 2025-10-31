@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Edit2, Save, Award, Star, MessageSquare, Trophy } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { profilesService } from '../services/supabaseService';
 
 export const ProfilePage = () => {
-  const { profile, setProfile } = useAuth();
+  const { user, profile, setProfile } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
   const [bio, setBio] = useState(profile?.bio || '');
@@ -24,25 +23,21 @@ export const ProfilePage = () => {
     setError('');
     
     try {
+      // Atualizar perfil localmente
       const updatedProfileData = {
+        ...profile,
         display_name: displayName,
         bio: bio,
         updated_at: new Date().toISOString(),
       };
 
-      const { data, error } = await profilesService.updateProfile(profile.id, updatedProfileData);
-
-      if (error) {
-        throw error;
-      }
-
-      if (data) {
-        // Update context state with the data returned from Supabase
-        setProfile(data);
-        setIsEditing(false);
-      } else {
-        throw new Error('Nenhum dado retornado após a atualização do perfil.');
-      }
+      // Salvar no localStorage
+      localStorage.setItem('whatspix_profile', JSON.stringify(updatedProfileData));
+      
+      // Atualizar o contexto
+      setProfile(updatedProfileData);
+      
+      setIsEditing(false);
     } catch (error: any) {
       setError('Erro ao atualizar perfil. Tente novamente.');
       console.error('Error updating profile:', error.message);
