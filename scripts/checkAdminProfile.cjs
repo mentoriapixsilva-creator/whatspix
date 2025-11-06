@@ -1,9 +1,15 @@
 const { createClient } = require('@supabase/supabase-js');
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-const supabaseUrl = 'https://slewenpfhdpawfvqddxe.supabase.co';
-const supabaseServiceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNsZXdlbnBmaGRwYXdmdnFkZHhlIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2MTUzODgzMCwiZXhwIjoyMDc3MTE0ODMwfQ.bOazU0eXtdvW0jQH7FxidGYw0dh_rmTbNViXUXXUhzs';
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 async function checkAdminProfile() {
+  if (!supabaseUrl || !supabaseServiceKey) {
+    console.error('Faltam variáveis de ambiente: VITE_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY');
+    process.exit(1);
+  }
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   
   try {

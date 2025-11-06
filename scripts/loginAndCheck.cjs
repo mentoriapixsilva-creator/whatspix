@@ -1,8 +1,15 @@
 const { createClient } = require('@supabase/supabase-js');
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-// Configurar cliente Supabase
-const supabaseUrl = 'https://slewenpfhdpawfvqddxe.supabase.co';
-const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNsZXdlbnBmaGRwYXdmdnFkZHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE1Mzg4MjksImV4cCI6MjA3NzExNDgyOX0.m5xq-cGDiXlvxBJy0rkBRTqyr6kOcuAqZzJEkn0xr5M';
+// Configurar cliente Supabase a partir do .env
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error('Faltam variáveis de ambiente: VITE_SUPABASE_URL ou VITE_SUPABASE_ANON_KEY');
+  process.exit(1);
+}
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 
@@ -11,10 +18,9 @@ async function loginAndCheck() {
     console.log('Fazendo login...');
 
     // Fazer login
-    const { data: { user }, error: loginError } = await supabase.auth.signInWithPassword({
-      email: 'mentoriapixsilva@gmail.com',
-      password: '91189127Gil@'
-    });
+    const email = process.env.TEST_EMAIL || 'mentoriapixsilva@gmail.com';
+    const password = process.env.TEST_PASSWORD || '91189127Gil@';
+    const { data: { user }, error: loginError } = await supabase.auth.signInWithPassword({ email, password });
 
     if (loginError) {
       console.error('Erro ao fazer login:', loginError);

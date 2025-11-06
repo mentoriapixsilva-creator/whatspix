@@ -147,7 +147,8 @@ export class RealtimeService {
         if (event === 'UPDATE') systemEvent = 'course_updated';
         break;
         
-      case 'student_progress':
+      case 'lesson_progress':
+        // Dispara evento de conclusão quando um registro de progresso é atualizado para completed=true
         if (event === 'UPDATE' && payload.new?.completed) {
           systemEvent = 'lesson_completed';
         }
@@ -220,7 +221,7 @@ export class RealtimeService {
   // Inscrever-se a progresso do usuário
   subscribeToUserProgress(userId: string, callback: RealtimeCallback): string {
     return this.subscribeToTable(
-      'student_progress',
+      'lesson_progress',
       ['UPDATE'],
       callback,
       `user_id=eq.${userId}`
@@ -242,9 +243,9 @@ export class RealtimeService {
     return this.subscribeToTable('courses', ['UPDATE'], callback);
   }
 
-  // Inscrever-se a atualizações de aulas
+  // Inscrever-se a atualizações de aulas (inclui INSERT para refletir novas aulas em tempo real)
   subscribeToLessonUpdates(callback: RealtimeCallback): string {
-    return this.subscribeToTable('lessons', ['UPDATE'], callback);
+    return this.subscribeToTable('lessons', ['INSERT', 'UPDATE'], callback);
   }
 }
 

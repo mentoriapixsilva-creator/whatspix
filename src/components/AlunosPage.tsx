@@ -2,114 +2,27 @@ import { useState } from 'react';
 import { Users, TrendingUp, Award, Star, MessageCircle, Play, Calendar, Quote, Video, ThumbsUp } from 'lucide-react';
 
 export const AlunosPage = () => {
-  // Dados mock de feedbacks dos alunos
-  const studentFeedbacks = [
-    {
-      id: 1,
-      name: 'Maria Silva',
-      avatar: 'MS',
-      course: 'WhatsApp Business API',
-      result: 'Aumento de 300% nas vendas',
-      before: 'R$ 2.000/mês',
-      after: 'R$ 8.000/mês',
-      time: '2 meses',
-      badge: '🏆',
-      testimonial: 'O curso mudou completamente meu negócio. As técnicas de automação salvaram horas de trabalho e aumentaram minhas vendas drasticamente.',
-      videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
-      rating: 5,
-      date: '2024-01-15',
-      category: 'Sucesso em Vendas'
-    },
-    {
-      id: 2,
-      name: 'João Santos',
-      avatar: 'JS',
-      course: 'Automação de Funis',
-      result: 'Conversão de 45% para 78%',
-      before: '15 vendas/semana',
-      after: '45 vendas/semana',
-      time: '1 mês',
-      badge: '🚀',
-      testimonial: 'Nunca pensei que conseguiria triplicar minhas vendas tão rápido. O método é infalível e o suporte é excelente.',
-      videoUrl: null,
-      rating: 5,
-      date: '2024-01-20',
-      category: 'Automação'
-    },
-    {
-      id: 3,
-      name: 'Ana Costa',
-      avatar: 'AC',
-      course: 'Copywriting para WhatsApp',
-      result: 'Taxa de resposta 85%',
-      before: '20% resposta',
-      after: '85% resposta',
-      time: '3 semanas',
-      badge: '⭐',
-      testimonial: 'Minhas mensagens agora convertem muito mais. Os clientes amam o novo estilo e meu engajamento aumentou 400%.',
-      videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
-      rating: 5,
-      date: '2024-01-25',
-      category: 'Copywriting'
-    },
-    {
-      id: 4,
-      name: 'Pedro Oliveira',
-      avatar: 'PO',
-      course: 'Chatbots Inteligentes',
-      result: 'Economia de 20h/semana',
-      before: '40h/semana atendimento',
-      after: '20h/semana atendimento',
-      time: '1.5 meses',
-      badge: '🤖',
-      testimonial: 'O bot atende 70% dos clientes automaticamente. Consigo focar em estratégias e meu negócio cresceu 200%.',
-      videoUrl: null,
-      rating: 4,
-      date: '2024-02-01',
-      category: 'Automação'
-    },
-    {
-      id: 5,
-      name: 'Lucas Mendes',
-      avatar: 'LM',
-      course: 'Marketing Digital',
-      result: '10x ROI em campanhas',
-      before: '2x ROI',
-      after: '10x ROI',
-      time: '2 meses',
-      badge: '💰',
-      testimonial: 'Minhas campanhas nunca tiveram tanto retorno. O método é infalível e o acompanhamento do Gil foi fundamental.',
-      videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
-      rating: 5,
-      date: '2024-02-05',
-      category: 'Marketing'
-    },
-    {
-      id: 6,
-      name: 'Carla Ferreira',
-      avatar: 'CF',
-      course: 'Vendas por WhatsApp',
-      result: 'Fechamento 60% mais rápido',
-      before: '7 dias para fechar',
-      after: '3 dias para fechar',
-      time: '1 mês',
-      badge: '⚡',
-      testimonial: 'Conseguia fechar vendas em metade do tempo. Meu faturamento dobrou e ainda tenho mais tempo livre.',
-      videoUrl: null,
-      rating: 5,
-      date: '2024-02-10',
-      category: 'Vendas'
-    }
-  ];
+  // Removido: feedbacks mock dos alunos. Preparado para integração real.
+  const studentFeedbacks: Array<{
+    id: number;
+    name: string;
+    avatar: string;
+    course: string;
+    result: string;
+    before: string;
+    after: string;
+    time: string;
+    badge: string;
+    testimonial: string;
+    videoUrl: string | null;
+    rating: number;
+    date: string;
+    category: string;
+  }> = [];
 
-  const stats = [
-    { label: 'Alunos Ativos', value: '1,247', icon: Users, color: 'from-blue-500 to-blue-600' },
-    { label: 'Resultado Médio', value: '+285%', icon: TrendingUp, color: 'from-green-500 to-green-600' },
-    { label: 'Sucessos', value: '89%', icon: Award, color: 'from-purple-500 to-purple-600' },
-    { label: 'Satisfação', value: '4.9/5', icon: Star, color: 'from-yellow-500 to-yellow-600' }
-  ];
+  const stats: Array<{ label: string; value: string; icon: any; color: string } > = [];
 
-  const categories = ['Todos', 'Sucesso em Vendas', 'Automação', 'Copywriting', 'Marketing'];
+  const categories: string[] = [];
   const [selectedCategory, setSelectedCategory] = useState('Todos');
 
   const filteredFeedbacks = selectedCategory === 'Todos' 
@@ -129,65 +42,83 @@ export const AlunosPage = () => {
         </p>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {stats.map((stat, index) => {
-          const Icon = stat.icon;
-          return (
-            <div key={index} className="bg-white rounded-xl shadow-lg p-6">
-              <div className={`p-3 rounded-lg bg-gradient-to-br ${stat.color} text-white w-fit mb-4`}>
-                <Icon size={24} />
+      {/* Stats (compact premium) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {stats.length === 0 ? (
+          <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-6 col-span-full text-center text-gray-600">
+            Nenhuma estatística disponível no momento.
+          </div>
+        ) : (
+          stats.map((stat, index) => {
+            const Icon = stat.icon;
+            return (
+              <div key={index} className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
+                <div className={`p-2 rounded-md bg-gradient-to-br ${stat.color} text-white w-fit mb-2`}>
+                  <Icon size={20} />
+                </div>
+                <p className="text-gray-600 text-xs mb-1">{stat.label}</p>
+                <p className="text-2xl font-bold text-gray-900">{stat.value}</p>
               </div>
-              <p className="text-gray-600 text-sm mb-1">{stat.label}</p>
-              <p className="text-3xl font-bold text-gray-900">{stat.value}</p>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
 
-      {/* Filtros */}
-      <div className="bg-white rounded-xl shadow-lg p-6">
-        <h3 className="text-lg font-bold text-gray-900 mb-4">Filtrar por Categoria</h3>
-        <div className="flex flex-wrap gap-2">
-          {categories.map((category) => (
-            <button
-              key={category}
-              onClick={() => setSelectedCategory(category)}
-              className={`px-4 py-2 rounded-lg font-medium transition ${
-                selectedCategory === category
-                  ? 'bg-[#25d366] text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              {category}
-            </button>
-          ))}
-        </div>
+      {/* Filtros (compact premium) */}
+      <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
+        <h3 className="text-base font-bold text-gray-900 mb-3">Filtrar por Categoria</h3>
+        {categories.length === 0 ? (
+          <p className="text-gray-600 text-sm">Nenhuma categoria disponível no momento.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {categories.map((category) => (
+              <button
+                key={category}
+                onClick={() => setSelectedCategory(category)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                  selectedCategory === category
+                    ? 'bg-[#25d366] text-white shadow-sm'
+                    : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Feedbacks Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredFeedbacks.length === 0 && (
+          <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-6 text-center text-gray-600 col-span-full">
+            Nenhum feedback disponível no momento.
+          </div>
+        )}
         {filteredFeedbacks.map((feedback) => (
-          <div key={feedback.id} className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition">
+          <div
+            key={feedback.id}
+            className="bg-white/95 rounded-lg border border-gray-100 shadow-sm overflow-hidden hover:shadow-md hover:ring-1 hover:ring-[#25d366]/20 transition"
+          >
             {/* Header */}
-            <div className="bg-gradient-to-r from-[#075e54] to-[#128c7e] p-6">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center text-white font-bold text-xl">
+            <div className="bg-gradient-to-r from-[#075e54] to-[#128c7e] p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center text-white font-bold text-lg">
                   {feedback.avatar}
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-xl font-bold text-white">{feedback.name}</h3>
-                  <p className="text-white/80 text-sm">{feedback.course}</p>
+                  <h3 className="text-lg font-extrabold text-white">{feedback.name}</h3>
+                  <p className="text-white/80 text-xs">{feedback.course}</p>
                 </div>
-                <div className="text-3xl">{feedback.badge}</div>
+                <div className="text-2xl">{feedback.badge}</div>
               </div>
             </div>
-            
-            <div className="p-6">
+
+            <div className="p-4">
               {/* Resultado Principal */}
-              <div className="mb-4">
-                <h4 className="font-bold text-lg text-gray-900 mb-2">{feedback.result}</h4>
-                <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="mb-3">
+                <h4 className="font-bold text-base text-gray-900 mb-2">{feedback.result}</h4>
+                <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
                     <p className="text-gray-500">Antes:</p>
                     <p className="font-semibold text-red-600">{feedback.before}</p>
@@ -198,15 +129,15 @@ export const AlunosPage = () => {
                   </div>
                 </div>
               </div>
-              
+
               {/* Tempo e Categoria */}
-              <div className="mb-4">
-                <div className="flex items-center gap-2 text-sm text-gray-600 mb-2">
-                  <TrendingUp size={16} />
+              <div className="mb-3">
+                <div className="flex items-center gap-2 text-xs text-gray-600 mb-2">
+                  <TrendingUp size={14} />
                   <span>Resultado em {feedback.time}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs bg-[#25d366]/10 text-[#075e54] px-2 py-1 rounded-full">
+                  <span className="text-[11px] bg-[#25d366]/10 text-[#075e54] px-2 py-1 rounded-full">
                     {feedback.category}
                   </span>
                   <div className="flex items-center gap-1">
@@ -220,21 +151,21 @@ export const AlunosPage = () => {
                   </div>
                 </div>
               </div>
-              
+
               {/* Testemunho */}
-              <div className="mb-4">
+              <div className="mb-3">
                 <div className="flex items-start gap-2">
-                  <Quote size={16} className="text-[#25d366] mt-1 flex-shrink-0" />
+                  <Quote size={14} className="text-[#25d366] mt-1 flex-shrink-0" />
                   <p className="text-sm text-gray-700 italic">"{feedback.testimonial}"</p>
                 </div>
               </div>
 
               {/* Vídeo (se tiver) */}
               {feedback.videoUrl && (
-                <div className="mb-4">
+                <div className="mb-3">
                   <button
                     onClick={() => window.open(feedback.videoUrl, '_blank')}
-                    className="w-full aspect-video bg-gray-900 rounded-lg overflow-hidden hover:opacity-90 transition relative group"
+                    className="w-full aspect-video bg-gray-900 rounded-md overflow-hidden hover:opacity-90 transition relative group"
                   >
                     <img
                       src={`https://img.youtube.com/vi/${feedback.videoUrl.split('/').pop()}/maxresdefault.jpg`}
@@ -242,14 +173,14 @@ export const AlunosPage = () => {
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-black/40 flex items-center justify-center group-hover:bg-black/50 transition">
-                      <Play size={32} className="text-white" />
+                      <Play size={28} className="text-white" />
                     </div>
                   </button>
                 </div>
               )}
-              
+
               {/* Data */}
-              <div className="flex items-center justify-between text-xs text-gray-500 pt-4 border-t">
+              <div className="flex items-center justify-between text-xs text-gray-500 pt-3 border-t">
                 <div className="flex items-center gap-1">
                   <Calendar size={14} />
                   <span>{new Date(feedback.date).toLocaleDateString('pt-BR')}</span>

@@ -1,5 +1,4 @@
 import { Module } from '../types/courseTypes';
-import { loadAdminCourses } from './dataService';
 import { coursesService, modulesService } from './supabaseService';
 import { supabase } from '../lib/supabase';
 
@@ -57,36 +56,7 @@ export const loadCourseData = async (courseId: string): Promise<Module[]> => {
   if (course) {
     return await modulesService.getCourseModules(courseId);
   }
-  
-  // Fallback para cursos admin se não houver dados no Supabase
-  const adminCourses = await loadAdminCourses();
-  const targetCourse = adminCourses.find(c => c.id === courseId);
-  
-  if (targetCourse?.modules) {
-    await saveCourseData(courseId, targetCourse.modules);
-    return targetCourse.modules;
-  }
-  
-  // Mock padrão se nenhum dado for encontrado
-  const mockModules = [{
-    id: 1,
-    name: 'Fundamentos WhatsApp Marketing',
-    image: '📱',
-    title: 'Domine os Fundamentos',
-    description: 'Aprenda desde o básico até estratégias avançadas',
-    order: 1,
-    lessons: [{
-      id: 1,
-      title: 'Introdução ao WhatsApp Business',
-      videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-      duration: '10:00',
-      materials: [],
-      published: false
-    }]
-  }];
-  
-  await saveCourseData(courseId, mockModules);
-  return mockModules;
+  return [];
 };
 
 export const getCourseHistory = async (courseId: string) => {

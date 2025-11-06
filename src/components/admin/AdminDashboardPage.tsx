@@ -46,63 +46,53 @@ export const AdminDashboardPage = () => {
     loadCourses();
   }, []);
 
+  // Calcular aulas sem vídeo (nem link direto nem embed)
+  const lessonsWithoutVideoCount = courses.reduce((accCourses, c) => {
+    const modules = c.modules || [];
+    const countInCourse = modules.reduce((accModules, m: any) => {
+      const lessons = m.lessons || [];
+      const withoutVideo = lessons.filter((l: any) => {
+        const v = (l.videoUrl || '').trim();
+        const hasEmbed = !!l.embedHtml && String(l.embedHtml).trim().length > 0;
+        return !v && !hasEmbed;
+      }).length;
+      return accModules + withoutVideo;
+    }, 0);
+    return accCourses + countInCourse;
+  }, 0);
+
   const stats = [
     {
       title: 'Total de Alunos',
-      value: '1,247',
-      change: '+12%',
+      value: '0',
+      change: '',
       icon: Users,
       color: 'from-blue-500 to-blue-600'
     },
     {
-      title: 'Cursos Ativos',
-      value: courses.length.toString(),
-      change: '+2',
-      icon: GraduationCap,
-      color: 'from-green-500 to-green-600'
+      title: 'Aulas Sem Vídeo',
+      value: lessonsWithoutVideoCount.toString(),
+      change: '',
+      icon: BookOpen,
+      color: 'from-red-500 to-red-600'
     },
     {
       title: 'Vendas do Mês',
-      value: 'R$ 24.580',
-      change: '+23%',
+      value: 'R$ 0',
+      change: '',
       icon: DollarSign,
       color: 'from-purple-500 to-purple-600'
     },
     {
       title: 'Taxa de Conversão',
-      value: '4.8%',
+      value: '0%',
       change: '+0.3%',
       icon: TrendingUp,
       color: 'from-orange-500 to-orange-600'
     }
   ];
 
-  const recentActivities = [
-    {
-      id: 1,
-      type: 'course',
-      title: 'Novo curso adicionado',
-      description: 'Copywriting Avançado para WhatsApp',
-      time: 'Há 2 horas',
-      icon: BookOpen
-    },
-    {
-      id: 2,
-      type: 'sale',
-      title: 'Nova venda',
-      description: 'Funil de Vendas Completo - R$ 197,00',
-      time: 'Há 4 horas',
-      icon: ShoppingCart
-    },
-    {
-      id: 3,
-      type: 'student',
-      title: 'Novo aluno cadastrado',
-      description: 'Maria Silva - mariasilva@email.com',
-      time: 'Há 6 horas',
-      icon: Users
-    }
-  ];
+  const recentActivities: Array<{ id: number; type: string; title: string; description: string; time: string; icon: any }> = [];
 
   const quickActions = [
     {
@@ -168,17 +158,16 @@ export const AdminDashboardPage = () => {
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* Stats Cards (compact premium) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {stats.map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <div key={index} className="bg-white rounded-xl shadow-lg p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-lg bg-gradient-to-br ${stat.color} text-white`}>
-                  <Icon size={24} />
+            <div key={index} className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className={`p-2 rounded-md bg-gradient-to-br ${stat.color} text-white`}>
+                  <Icon size={20} />
                 </div>
-                <span className="text-sm font-medium text-green-600">{stat.change}</span>
               </div>
               <h3 className="text-2xl font-bold text-gray-900">{stat.value}</h3>
               <p className="text-gray-600 text-sm">{stat.title}</p>
@@ -192,7 +181,7 @@ export const AdminDashboardPage = () => {
         <div className="lg:col-span-2">
           <div className="bg-white rounded-xl shadow-lg p-6">
             <h2 className="text-xl font-bold text-gray-900 mb-6">Ações Rápidas</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {quickActions.map((action, index) => {
                 const Icon = action.icon;
                 return (
@@ -232,6 +221,9 @@ export const AdminDashboardPage = () => {
                 </div>
               );
             })}
+            {recentActivities.length === 0 && (
+              <div className="text-center py-6 text-gray-500">Nenhuma atividade recente</div>
+            )}
           </div>
         </div>
       </div>
@@ -239,7 +231,7 @@ export const AdminDashboardPage = () => {
       {/* Recent Courses */}
       <div className="bg-white rounded-xl shadow-lg p-6">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Cursos Recentes</h2>
+          <h2 className="text-xl font-bold text-gray-900">Aulas Recentes</h2>
           <Link
             to="/admin/courses"
             className="text-purple-600 hover:text-purple-700 text-sm font-medium flex items-center gap-1"

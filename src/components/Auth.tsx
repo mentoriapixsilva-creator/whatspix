@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -7,24 +8,59 @@ export const Auth = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [attempts, setAttempts] = useState(0);
   
-  // Credenciais predefinidas
-  const [email, setEmail] = useState('whatspix@gmail.com');
-  const [password, setPassword] = useState('Whatspix123');
+  // Campos sem autofill em produção
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
   
   const { signIn } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from || '/profile';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Limpa mensagens globais apenas ao tentar novamente
     setError('');
     setSuccess('');
     setLoading(true);
+    setEmailError('');
+    setPasswordError('');
+
+    // Validação simples no cliente
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (!isValidEmail) {
+      setEmailError('Email inválido');
+      setLoading(false);
+      emailRef.current?.focus();
+      return;
+    }
+
+    if (!password || password.length < 6) {
+      setPasswordError('Senha deve ter ao menos 6 caracteres');
+      setLoading(false);
+      passwordRef.current?.focus();
+      return;
+    }
 
     try {
       await signIn(email, password);
       setSuccess('Login realizado com sucesso!');
+      // Redireciona para a rota original ou perfil
+      navigate(from, { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Ocorreu um erro ao fazer login');
+      // Exibir mensagem de erro detalhada quando disponível (ex.: provedor desativado)
+      const msg = (err?.message || '').trim();
+      setError(msg || 'Credenciais incorretas');
+      setAttempts((a) => a + 1);
+      // Foco automático no campo mais provável para correção
+      passwordRef.current?.focus();
     } finally {
       setLoading(false);
     }
@@ -55,9 +91,13 @@ export const Auth = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              ref={emailRef}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#25d366] focus:border-transparent outline-none transition"
               placeholder="seu@email.com"
             />
+            {emailError && (
+              <div className="mt-2 text-sm text-red-600">{emailError}</div>
+            )}
           </div>
 
           <div>
@@ -71,8 +111,9 @@ export const Auth = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
+                ref={passwordRef}
                 className="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#25d366] focus:border-transparent outline-none transition"
-                placeholder="•••••"
+                placeholder="Sua senha"
               />
               <button
                 type="button"
@@ -87,6 +128,9 @@ export const Auth = () => {
                 )}
               </button>
             </div>
+            {passwordError && (
+              <div className="mt-2 text-sm text-red-600">{passwordError}</div>
+            )}
           </div>
 
           {success && (
@@ -96,8 +140,11 @@ export const Auth = () => {
           )}
 
           {error && (
-            <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm">
+            <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm" role="alert" aria-live="polite">
               {error}
+              {attempts > 0 && (
+                <span className="ml-2 text-xs text-red-700">Tentativas falhas: {attempts}</span>
+              )}
             </div>
           )}
 
@@ -115,16 +162,6 @@ export const Auth = () => {
               </>
             )}
           </button>
-
-          <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-            <p className="text-sm text-gray-600 font-medium mb-2">
-              Credenciais de Demonstração:
-            </p>
-            <div className="space-y-1 text-xs text-gray-500">
-              <p><strong>Email:</strong> whatspix@gmail.com</p>
-              <p><strong>Senha:</strong> Whatspix123</p>
-            </div>
-          </div>
         </form>
       </div>
     </div>

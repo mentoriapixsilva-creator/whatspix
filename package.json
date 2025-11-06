@@ -8,16 +8,32 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "test": "vitest",
+    "mock:server": "node mock-server/server.cjs",
+    "setup:supabase": "node scripts/setupSupabaseProduction.cjs",
+    "secure:supabase": "node scripts/secureSupabasePolicies.cjs",
+    "validate:supabase": "node scripts/validateSupabaseSecurity.cjs",
+    "deploy:functions": "node scripts/deployFunctions.cjs",
+    "db:apply": "node scripts/applyDatabaseSql.cjs",
+    "roles:grant-admin": "node scripts/grantAdminRole.cjs",
+    "validate:offers-bot-link": "node scripts/validateOffersBotLink.cjs",
+    "storage:create:avatars": "node scripts/createAvatarBucket.cjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.78.0",
+    "dotenv": "^17.2.3",
     "lucide-react": "^0.344.0",
+    "pg": "^8.16.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-player": "^3.3.3",
     "react-router-dom": "^7.9.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",
+    "@testing-library/jest-dom": "^6.4.2",
+    "@testing-library/react": "^16.0.0",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
@@ -26,10 +42,14 @@
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.4.11",
     "globals": "^15.9.0",
+    "jsdom": "^24.0.0",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
     "typescript": "^5.5.3",
     "typescript-eslint": "^8.3.0",
-    "vite": "^5.4.2"
+    "vite": "^5.4.2",
+    "vite-plugin-compression": "^0.5.1",
+    "vite-plugin-pwa": "^1.1.0",
+    "vitest": "^1.6.0"
   }
 }

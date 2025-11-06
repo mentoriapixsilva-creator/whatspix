@@ -1,103 +1,288 @@
 import { useState, useEffect } from 'react';
-import { Tag, Plus, Edit, Trash2, Search, Filter, Copy, ExternalLink, X, Check } from 'lucide-react';
+import { Tag, Plus, Edit, Trash2, Search, Filter, Copy, ExternalLink, X, Check, UserPlus, UserMinus } from 'lucide-react';
+import { offerService, Offer } from '../../services/offerService';
+import { studentOfferService, type AssignmentMap } from '../../services/studentOfferService';
+import { offersService, studentOffersService, profilesService } from '../../services/supabaseService';
+import ConfirmModal from '../ConfirmModal';
+import { type Student } from '../../services/studentService';
 
-interface Offer {
-  id: string;
-  name: string;
-  description: string;
-  category: string;
-  botLink: string;
-  conversionRate: string;
-  status: 'active' | 'inactive';
-  createdAt: string;
-}
+// Agrupamento de categorias para melhor organização no formulário
+const CATEGORY_GROUPS: { label: string; items: string[] }[] = [
+  {
+    label: 'Educação e Desenvolvimento',
+    items: ['Educação', 'Idiomas', 'Inglês', 'Concursos', 'Vestibular', 'Carreira', 'Produtividade', 'Desenvolvimento Pessoal', 'Relacionamentos', 'PNL', 'Coaching']
+  },
+  {
+    label: 'Hobbies e Lifestyle',
+    items: ['Pets', 'Artesanato', 'Fotografia', 'Vídeo', 'Música', 'Games']
+  },
+  {
+    label: 'Tecnologia',
+    items: ['Tecnologia', 'Programação', 'Inteligência Artificial']
+  },
+  {
+    label: 'Espiritualidade',
+    items: ['Espiritualidade', 'Astrologia', 'Tarot']
+  },
+  {
+    label: 'Receitas e Culinária',
+    items: ['Receitas', 'Gastronomia', 'Doces e Confeitaria', 'Bolos e Tortas', 'Culinária Fit']
+  },
+  {
+    label: 'Digitais',
+    items: ['Marketing Digital', 'Funis de Vendas', 'Lançamento', 'Tráfego Pago', 'Social Media', 'Copywriting', 'SEO', 'E-commerce', 'Dropshipping', 'Infoprodutos', 'Afiliados']
+  }
+];
+
+const ALL_CATEGORIES: string[] = CATEGORY_GROUPS.flatMap(g => g.items);
+const OTHER_OPTION = 'Outro…';
+
+// Tipos movidos para serviço; mantendo compatibilidade
 
 export const AdminOffersPage = () => {
   const [offers, setOffers] = useState<Offer[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; title: string; message: string; onConfirm: () => void }>({ open: false, title: '', message: '', onConfirm: () => {} });
+  const [assignments, setAssignments] = useState<AssignmentMap>({});
+  const [students, setStudents] = useState<Student[]>([]);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    category: 'Vendas',
+    category: 'Educação',
     botLink: '',
-    status: 'active' as 'active' | 'inactive'
+    showTestButton: true,
+    testLink: 'https://app.botprooficial.com.br/'
   });
+  const [categoryIsOther, setCategoryIsOther] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [offerToAssign, setOfferToAssign] = useState<Offer | null>(null);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   useEffect(() => {
-    // Mock data para demonstração
-    const mockOffers: Offer[] = [
-      {
-        id: '1',
-        name: 'Funil de Vendas - WhatsApp Business',
-        description: 'Funil completo para capturar leads e converter vendas',
-        category: 'Vendas',
-        botLink: 'https://wa.me/5511999999999?text=Olá! Tenho interesse no funil de vendas',
-        conversionRate: '78%',
-        status: 'active',
-        createdAt: '2024-01-15'
-      },
-      {
-        id: '2',
-        name: 'Funil de Nutrição - Conteúdo',
-        description: 'Funil para nutrir leads com conteúdo relevante',
-        category: 'Marketing',
-        botLink: 'https://wa.me/5511999999999?text=Olá! Quero saber mais sobre o funil de nutrição',
-        conversionRate: '65%',
-        status: 'active',
-        createdAt: '2024-01-20'
-      }
-    ];
+    const loadAsync = async () => {
+      setLoading(true);
+      try {
+        // Ofertas do Supabase
+        const rows = await offersService.getAll();
+        const mapped: Offer[] = (rows || []).map((r: any) => ({
+          id: r.id,
+          name: r.title || r.name,
+          description: r.description || '',
+          category: r.category || 'Geral',
+          botLink: r.bot_link || 'https://wa.me/',
+          conversionRate: r.conversion_rate || '0%',
+          status: r.active === false ? 'inactive' : 'active',
+          createdAt: (r.created_at || new Date().toISOString()).split('T')[0],
+          showTestButton: r.show_test_button ?? true,
+          testLink: r.test_link ?? 'https://app.botprooficial.com.br/',
+          _supabaseId: r.id,
+        }));
+        // Excluir ofertas com categoria 'Loja' de toda a aba Ofertas
+        setOffers(mapped.filter(o => (o.category || '').toLowerCase() !== 'loja'));
 
-    setTimeout(() => {
-      setOffers(mockOffers);
-      setLoading(false);
-    }, 1000);
+        // Atribuições do Supabase -> Map
+        const assignRows = await studentOffersService.getAssignments();
+        const map: AssignmentMap = {};
+        (assignRows || []).forEach((row: any) => {
+          const sid = row.user_id;
+          map[sid] = map[sid] || [];
+          map[sid].push(row.offer_id);
+        });
+        setAssignments(map);
+
+        // Carregar estudantes via Supabase (profiles)
+        const profs = await profilesService.getAll();
+        const mappedStudents: Student[] = (profs || []).map((p: any) => ({
+          id: p.id,
+          name: p.display_name || p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Usuário'),
+          email: p.email || p.username || '',
+          phone: p.phone || '',
+          status: (p.status || 'active') as 'active'|'inactive'|'suspended',
+          courses: 0,
+          progress: 0,
+          joinedAt: (p.created_at || new Date().toISOString()).split('T')[0],
+          passwordHash: '',
+        }));
+        setStudents(mappedStudents);
+      } catch (e) {
+        console.warn('Falha ao carregar dados do Supabase:', e);
+        setOffers([]);
+        setAssignments({});
+        setStudents([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadAsync();
+
+    const onAssignments = async () => {
+      try {
+        const assignRows = await studentOffersService.getAssignments();
+        const map: AssignmentMap = {};
+        (assignRows || []).forEach((row: any) => {
+          const sid = row.user_id;
+          map[sid] = map[sid] || [];
+          map[sid].push(row.offer_id);
+        });
+        setAssignments(map);
+      } catch (error) {
+        console.error('Erro ao recarregar atribuições:', error);
+      }
+    };
+    window.addEventListener('assignmentsUpdated', onAssignments as EventListener);
+    
+    const onStudents = async () => {
+      try {
+        const profs = await profilesService.getAll();
+        const mappedStudents: Student[] = (profs || []).map((p: any) => ({
+          id: p.id,
+          name: p.display_name || p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Usuário'),
+          email: p.email || p.username || '',
+          phone: p.phone || '',
+          status: (p.status || 'active') as 'active'|'inactive'|'suspended',
+          courses: 0,
+          progress: 0,
+          joinedAt: (p.created_at || new Date().toISOString()).split('T')[0],
+          passwordHash: '',
+        }));
+        setStudents(mappedStudents);
+      } catch (error) {
+        console.error('Erro ao recarregar estudantes:', error);
+      }
+    };
+    window.addEventListener('studentsUpdated', onStudents as EventListener);
+    return () => {
+      window.removeEventListener('assignmentsUpdated', onAssignments as EventListener);
+      window.removeEventListener('studentsUpdated', onStudents as EventListener);
+    };
   }, []);
 
-  const filteredOffers = offers.filter(offer =>
-    offer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    offer.category.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const handleCreateOffer = () => {
-    if (!formData.name || !formData.botLink) return;
-
-    const newOffer: Offer = {
-      id: Date.now().toString(),
-      ...formData,
-      conversionRate: '0%',
-      createdAt: new Date().toISOString().split('T')[0]
-    };
-
-    setOffers([...offers, newOffer]);
-    setShowCreateModal(false);
-    setFormData({ name: '', description: '', category: 'Vendas', botLink: '', status: 'active' });
-  };
-
-  const handleEditOffer = () => {
-    if (!selectedOffer || !formData.name || !formData.botLink) return;
-
-    const updatedOffers = offers.map(offer =>
-      offer.id === selectedOffer.id
-        ? { ...offer, ...formData }
-        : offer
+  const filteredOffers = offers
+    .filter(offer => (offer.category || '').toLowerCase() !== 'loja')
+    .filter(offer =>
+      offer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (offer.category || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+  const filteredStudents = students.filter(s =>
+    s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
+    s.email.toLowerCase().includes(studentSearch.toLowerCase())
+  );
+
+  const openAssignModal = (offer: Offer) => {
+    setOfferToAssign(offer);
+    setShowAssignModal(true);
+    setSelectedStudentId(null);
+    setStudentSearch('');
+  };
+
+  const closeAssignModal = () => {
+    setShowAssignModal(false);
+    setOfferToAssign(null);
+    setSelectedStudentId(null);
+    setStudentSearch('');
+  };
+
+  const handleAssignToStudent = async () => {
+    if (!offerToAssign || !selectedStudentId) return;
+    try {
+      await studentOfferService.addAssignment(selectedStudentId, offerToAssign.id, 'admin');
+      
+      // Recarregar atribuições
+      const assignRows = await studentOffersService.getAssignments();
+      const map: AssignmentMap = {};
+      (assignRows || []).forEach((row: any) => {
+        const sid = row.user_id;
+        map[sid] = map[sid] || [];
+        map[sid].push(row.offer_id);
+      });
+      setAssignments(map);
+      
+      closeAssignModal();
+    } catch (error) {
+      console.error('Erro ao atribuir oferta:', error);
+    }
+  };
+
+  const handleRemoveAssignmentFromStudent = async () => {
+    if (!offerToAssign || !selectedStudentId) return;
+    try {
+      await studentOfferService.removeAssignment(selectedStudentId, offerToAssign.id, 'admin');
+      
+      // Recarregar atribuições
+      const assignRows = await studentOffersService.getAssignments();
+      const map: AssignmentMap = {};
+      (assignRows || []).forEach((row: any) => {
+        const sid = row.user_id;
+        map[sid] = map[sid] || [];
+        map[sid].push(row.offer_id);
+      });
+      setAssignments(map);
+      
+      closeAssignModal();
+    } catch (error) {
+      console.error('Erro ao remover atribuição:', error);
+    }
+  };
+
+  const handleCreateOffer = async () => {
+    if (!formData.name || !formData.botLink) return;
+    const newOffer = await offerService.addOffer({
+      name: formData.name,
+      description: formData.description,
+      category: formData.category,
+      botLink: formData.botLink,
+      showTestButton: formData.showTestButton,
+      testLink: formData.testLink,
+    });
+    setOffers([...offers, newOffer]);
+    setShowCreateModal(false);
+    setFormData({ name: '', description: '', category: 'Educação', botLink: '', showTestButton: true, testLink: 'https://app.botprooficial.com.br/' });
+    setCategoryIsOther(false);
+    // Não exibir modal de confirmação após criação; oferta já está listada
+  };
+
+  const handleEditOffer = async () => {
+    if (!selectedOffer || !formData.name || !formData.botLink) return;
+    const updated = await offerService.updateOffer(selectedOffer.id, {
+      name: formData.name,
+      description: formData.description,
+      category: formData.category,
+      botLink: formData.botLink,
+      showTestButton: formData.showTestButton,
+      testLink: formData.testLink,
+    });
+    const updatedOffers = offers.map(o => (o.id === selectedOffer.id && updated) ? updated : o);
     setOffers(updatedOffers);
     setShowEditModal(false);
     setSelectedOffer(null);
-    setFormData({ name: '', description: '', category: 'Vendas', botLink: '', status: 'active' });
+    setFormData({ name: '', description: '', category: 'Educação', botLink: '', showTestButton: true, testLink: 'https://app.botprooficial.com.br/' });
+    setCategoryIsOther(false);
+    setConfirmState({
+      open: true,
+      title: 'Oferta atualizada',
+      message: 'As alterações foram salvas com sucesso.',
+      onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+    });
   };
 
   const handleDeleteOffer = (offerId: string) => {
-    if (window.confirm('Tem certeza que deseja excluir esta oferta?')) {
-      setOffers(offers.filter(offer => offer.id !== offerId));
-    }
+    setConfirmState({
+      open: true,
+      title: 'Excluir Oferta',
+      message: 'Tem certeza que deseja excluir esta oferta?',
+      onConfirm: async () => {
+        setConfirmState({ ...confirmState, open: false });
+        await offerService.deleteOffer(offerId);
+        setOffers(offers.filter(offer => offer.id !== offerId));
+      }
+    });
   };
 
   const handleCopyLink = async (offerId: string, botLink: string) => {
@@ -117,8 +302,10 @@ export const AdminOffersPage = () => {
       description: offer.description,
       category: offer.category,
       botLink: offer.botLink,
-      status: offer.status
+      showTestButton: offer.showTestButton ?? true,
+      testLink: offer.testLink ?? 'https://app.botprooficial.com.br/'
     });
+    setCategoryIsOther(!ALL_CATEGORIES.includes(offer.category));
     setShowEditModal(true);
   };
 
@@ -147,46 +334,44 @@ export const AdminOffersPage = () => {
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white rounded-xl shadow-lg p-6">
+      {/* Stats (compact premium) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Tag className="text-blue-600" size={24} />
-            <span className="text-sm font-medium text-green-600">+15%</span>
+            <Tag className="text-blue-600" size={22} />
           </div>
-          <h3 className="text-2xl font-bold text-gray-900">{offers.length}</h3>
-          <p className="text-gray-600 text-sm">Total de Ofertas</p>
+          <h3 className="text-xl font-bold text-gray-900">{offers.length}</h3>
+          <p className="text-gray-600 text-xs">Total de Ofertas</p>
         </div>
-        <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Tag className="text-green-600" size={24} />
-            <span className="text-sm font-medium text-green-600">+8%</span>
+            <Tag className="text-green-600" size={22} />
           </div>
-          <h3 className="text-2xl font-bold text-gray-900">
+          <h3 className="text-xl font-bold text-gray-900">
             {offers.filter(o => o.status === 'active').length}
           </h3>
-          <p className="text-gray-600 text-sm">Ofertas Ativas</p>
+          <p className="text-gray-600 text-xs">Ofertas Ativas</p>
         </div>
-        <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Tag className="text-purple-600" size={24} />
-            <span className="text-sm font-medium text-green-600">+12%</span>
+            <Tag className="text-purple-600" size={22} />
           </div>
-          <h3 className="text-2xl font-bold text-gray-900">72%</h3>
-          <p className="text-gray-600 text-sm">Conversão Média</p>
+          <h3 className="text-xl font-bold text-gray-900">
+            {Object.values(assignments).reduce((acc, list) => acc + (list?.length || 0), 0)}
+          </h3>
+          <p className="text-gray-600 text-xs">Alunos com Acesso</p>
         </div>
-        <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Tag className="text-orange-600" size={24} />
-            <span className="text-sm font-medium text-orange-600">-5%</span>
+            <Tag className="text-orange-600" size={22} />
           </div>
-          <h3 className="text-2xl font-bold text-gray-900">1,247</h3>
-          <p className="text-gray-600 text-sm">Cliques no Mês</p>
+          <h3 className="text-xl font-bold text-gray-900">0</h3>
+          <p className="text-gray-600 text-xs">Cliques no Mês</p>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-lg p-6">
+      {/* Filters (compact premium) */}
+      <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
         <div className="flex flex-col md:flex-row gap-4">
           <div className="flex-1 relative">
             <Search size={20} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
@@ -195,10 +380,10 @@ export const AdminOffersPage = () => {
               placeholder="Buscar ofertas..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+              className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
             />
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+          <button className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition">
             <Filter size={20} />
             Filtros
           </button>
@@ -206,43 +391,45 @@ export const AdminOffersPage = () => {
       </div>
 
       {/* Offers Table */}
-      <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+      <div className="bg-white/95 rounded-2xl border border-gray-100 shadow-md overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Oferta</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Categoria</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Conversão</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Link do Bot</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Status</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Data</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Ações</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Oferta</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Categoria</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Alunos com acesso</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Link do Bot</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Status</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Data</th>
+                <th className="text-left py-3 px-5 text-xs font-medium text-gray-700">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {filteredOffers.map((offer) => (
-                <tr key={offer.id} className="hover:bg-gray-50">
-                  <td className="py-4 px-6">
+                <tr key={offer.id} className="hover:bg-gray-50/60">
+                  <td className="py-3 px-5">
                     <div>
-                      <p className="font-medium text-gray-900">{offer.name}</p>
-                      <p className="text-sm text-gray-600 line-clamp-2">{offer.description}</p>
+                      <p className="text-sm font-medium text-gray-900">{offer.name}</p>
+                      <p className="text-xs text-gray-600 line-clamp-2">{offer.description}</p>
                     </div>
                   </td>
-                  <td className="py-4 px-6">
-                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                  <td className="py-3 px-5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#25d366]/10 text-[#075e54]">
                       {offer.category}
                     </span>
                   </td>
-                  <td className="py-4 px-6">
+                  <td className="py-3 px-5">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-gray-900">{offer.conversionRate}</span>
-                      <span className="text-sm text-gray-600">conversão</span>
+                      <span className="font-medium text-gray-900">
+                        {Object.values(assignments).filter(list => list?.includes(offer.id)).length}
+                      </span>
+                      <span className="text-xs text-gray-600">alunos</span>
                     </div>
                   </td>
-                  <td className="py-4 px-6">
+                  <td className="py-3 px-5">
                     <div className="flex items-center gap-2">
-                      <code className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-700 max-w-xs truncate">
+                      <code className="text-[10px] bg-gray-50 px-2 py-1 rounded text-gray-700 max-w-xs truncate">
                         {offer.botLink}
                       </code>
                       <button
@@ -254,7 +441,7 @@ export const AdminOffersPage = () => {
                       </button>
                     </div>
                   </td>
-                  <td className="py-4 px-6">
+                  <td className="py-3 px-5">
                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                       offer.status === 'active' 
                         ? 'bg-green-100 text-green-800' 
@@ -263,10 +450,10 @@ export const AdminOffersPage = () => {
                       {offer.status === 'active' ? 'Ativa' : 'Inativa'}
                     </span>
                   </td>
-                  <td className="py-4 px-6 text-sm text-gray-700">
+                  <td className="py-3 px-5 text-xs text-gray-700">
                     {new Date(offer.createdAt).toLocaleDateString('pt-BR')}
                   </td>
-                  <td className="py-4 px-6">
+                  <td className="py-3 px-5">
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => openEditModal(offer)}
@@ -282,15 +469,25 @@ export const AdminOffersPage = () => {
                       >
                         <Trash2 size={16} />
                       </button>
-                      <a
-                        href={offer.botLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-purple-600 hover:text-purple-800"
-                        title="Testar"
+                      <button
+                        onClick={() => openAssignModal(offer)}
+                        className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 px-2 py-1 rounded"
+                        title="Atribuir a aluno"
                       >
-                        <ExternalLink size={16} />
-                      </a>
+                        <UserPlus size={16} />
+                        <span className="text-xs">Atribuir</span>
+                      </button>
+                      {offer.showTestButton !== false && (offer.testLink ?? '').trim() && (
+                        <a
+                          href={offer.testLink || 'https://app.botprooficial.com.br/' }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-purple-600 hover:text-purple-800"
+                          title="Testar"
+                        >
+                          <ExternalLink size={16} />
+                        </a>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -309,8 +506,8 @@ export const AdminOffersPage = () => {
 
       {/* Create Offer Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-start justify-center z-50 overflow-y-auto p-4">
+          <div className="bg-white rounded-xl p-6 w-full max-w-xl md:max-w-2xl mx-auto my-8 shadow-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold text-gray-900">Nova Oferta</h3>
               <button
@@ -344,15 +541,37 @@ export const AdminOffersPage = () => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Categoria</label>
                 <select
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  value={categoryIsOther ? OTHER_OPTION : formData.category}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === OTHER_OPTION) {
+                      setCategoryIsOther(true);
+                      setFormData({ ...formData, category: '' });
+                    } else {
+                      setCategoryIsOther(false);
+                      setFormData({ ...formData, category: val });
+                    }
+                  }}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
                 >
-                  <option value="Vendas">Vendas</option>
-                  <option value="Marketing">Marketing</option>
-                  <option value="Lançamento">Lançamento</option>
-                  <option value="Serviços">Serviços</option>
+                  {CATEGORY_GROUPS.map(group => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.items.map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value={OTHER_OPTION}>{OTHER_OPTION}</option>
                 </select>
+                {categoryIsOther && (
+                  <input
+                    type="text"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    placeholder="Digite a categoria"
+                    className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  />
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Link do Funil</label>
@@ -361,22 +580,31 @@ export const AdminOffersPage = () => {
                   onChange={(e) => setFormData({ ...formData, botLink: e.target.value })}
                   rows={3}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                  placeholder="https://wa.me/5511999999999?text=Olá! Tenho interesse"
+                  placeholder="Ex: 6fe196a6-40e7-4fba-bcb6-db474b6f1958"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Este não é necessariamente um link de internet, mas um texto copiável
+                  Informe o identificador do funil (não precisa ser uma URL)
                 </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                >
-                  <option value="active">Ativa</option>
-                  <option value="inactive">Inativa</option>
-                </select>
+                <div className="mt-4 space-y-2">
+                  <label className="block text-sm font-medium text-gray-700">Botão "Testar Funil"</label>
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={formData.showTestButton}
+                      onChange={(e) => setFormData({ ...formData, showTestButton: e.target.checked })}
+                    />
+                    Mostrar botão "Testar Funil" na página de Ofertas
+                  </label>
+                  <input
+                    type="url"
+                    value={formData.testLink}
+                    onChange={(e) => setFormData({ ...formData, testLink: e.target.value })}
+                    disabled={!formData.showTestButton}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    placeholder="https://app.botprooficial.com.br/"
+                  />
+                  <p className="text-xs text-gray-500">Link padrão: https://app.botprooficial.com.br/</p>
+                </div>
               </div>
               <div className="flex justify-end gap-2">
                 <button
@@ -397,10 +625,21 @@ export const AdminOffersPage = () => {
         </div>
       )}
 
+      {/* Confirm Delete Modal */}
+      <ConfirmModal
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        onConfirm={confirmState.onConfirm}
+        onCancel={() => setConfirmState({ ...confirmState, open: false })}
+        confirmLabel="OK"
+        cancelLabel="Cancel"
+      />
+
       {/* Edit Offer Modal */}
       {showEditModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-start justify-center z-50 overflow-y-auto p-4">
+          <div className="bg-white rounded-xl p-6 w-full max-w-xl md:max-w-2xl mx-auto my-8 shadow-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold text-gray-900">Editar Oferta</h3>
               <button
@@ -434,15 +673,37 @@ export const AdminOffersPage = () => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Categoria</label>
                 <select
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  value={categoryIsOther ? OTHER_OPTION : formData.category}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === OTHER_OPTION) {
+                      setCategoryIsOther(true);
+                      setFormData({ ...formData, category: '' });
+                    } else {
+                      setCategoryIsOther(false);
+                      setFormData({ ...formData, category: val });
+                    }
+                  }}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
                 >
-                  <option value="Vendas">Vendas</option>
-                  <option value="Marketing">Marketing</option>
-                  <option value="Lançamento">Lançamento</option>
-                  <option value="Serviços">Serviços</option>
+                  {CATEGORY_GROUPS.map(group => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.items.map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <option value={OTHER_OPTION}>{OTHER_OPTION}</option>
                 </select>
+                {categoryIsOther && (
+                  <input
+                    type="text"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    placeholder="Digite a categoria"
+                    className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  />
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Link do Funil</label>
@@ -451,23 +712,46 @@ export const AdminOffersPage = () => {
                   onChange={(e) => setFormData({ ...formData, botLink: e.target.value })}
                   rows={3}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                  placeholder="https://wa.me/5511999999999?text=Olá! Tenho interesse"
+                  placeholder="Ex: 6fe196a6-40e7-4fba-bcb6-db474b6f1958"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Este não é necessariamente um link de internet, mas um texto copiável
+                  Informe o identificador do funil (não precisa ser uma URL)
                 </p>
+                <div className="mt-4 space-y-2">
+                  <label className="block text-sm font-medium text-gray-700">Botão "Testar Funil"</label>
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={formData.showTestButton}
+                      onChange={(e) => setFormData({ ...formData, showTestButton: e.target.checked })}
+                    />
+                    Mostrar botão "Testar Funil" na página de Ofertas
+                  </label>
+                  <input
+                    type="url"
+                    value={formData.testLink}
+                    onChange={(e) => setFormData({ ...formData, testLink: e.target.value })}
+                    disabled={!formData.showTestButton}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                    placeholder="https://app.botprooficial.com.br/"
+                  />
+                  <p className="text-xs text-gray-500">Link padrão: https://app.botprooficial.com.br/</p>
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
-                >
-                  <option value="active">Ativa</option>
-                  <option value="inactive">Inativa</option>
-                </select>
-              </div>
+              {/* Gerenciar acesso de alunos */}
+              {selectedOffer && (
+                <div className="flex items-center justify-between p-3 border rounded-lg">
+                  <div className="text-sm text-gray-700">
+                    Gerenciar acesso de alunos para esta oferta.
+                  </div>
+                  <button
+                    onClick={() => openAssignModal(selectedOffer)}
+                    className="inline-flex items-center gap-2 bg-green-600 text-white px-3 py-2 rounded-lg hover:bg-green-700"
+                  >
+                    <UserPlus size={16} /> Atribuir a aluno
+                  </button>
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => setShowEditModal(false)}
@@ -482,6 +766,76 @@ export const AdminOffersPage = () => {
                   Salvar Alterações
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Assign Offer to Student Modal */}
+      {showAssignModal && offerToAssign && (
+        <div className="fixed inset-0 bg-black/50 flex items-start justify-center z-50 overflow-y-auto p-4">
+          <div className="bg-white rounded-xl p-6 w-full max-w-xl md:max-w-2xl mx-auto my-8 shadow-lg max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">Atribuir Oferta</h3>
+              <button onClick={closeAssignModal} className="text-gray-500 hover:text-gray-700"><X size={20} /></button>
+            </div>
+            <p className="text-sm text-gray-600 mb-4">Oferta selecionada: <span className="font-medium text-gray-900">{offerToAssign.name}</span></p>
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Buscar aluno</label>
+              <input
+                type="text"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder="Digite nome ou e-mail"
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-2 mb-6">
+              {filteredStudents.length === 0 && (
+                <p className="text-sm text-gray-500">Nenhum aluno encontrado.</p>
+              )}
+              {filteredStudents.map(s => {
+                const hasAccess = (assignments[s.id] || []).includes(offerToAssign.id);
+                return (
+                  <label key={s.id} className="flex items-center justify-between p-2 border rounded-lg">
+                    <div>
+                      <p className="text-sm font-medium text-gray-900">{s.name}</p>
+                      <p className="text-xs text-gray-600">{s.email}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {hasAccess && <span className="text-xs px-2 py-1 rounded bg-green-100 text-green-800">já atribuído</span>}
+                      <input
+                        type="radio"
+                        name="selectedStudent"
+                        checked={selectedStudentId === s.id}
+                        onChange={() => setSelectedStudentId(s.id)}
+                      />
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-end gap-3">
+              {(() => {
+                const selectedHasAccess = !!(selectedStudentId && assignments[selectedStudentId]?.includes(offerToAssign.id));
+                return (
+                  <>
+                  <button
+                    onClick={handleRemoveAssignmentFromStudent}
+                    disabled={!selectedStudentId || !selectedHasAccess}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                  <UserMinus size={16} /> Remover atribuição
+                  </button>
+                  <button
+                    onClick={handleAssignToStudent}
+                    disabled={!selectedStudentId || selectedHasAccess}
+                    className="inline-flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition disabled:opacity-50"
+                  >
+                  <UserPlus size={16} /> Atribuir
+                  </button>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

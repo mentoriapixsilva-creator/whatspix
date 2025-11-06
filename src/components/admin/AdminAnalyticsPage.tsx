@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { BarChart3, TrendingUp, Users, DollarSign, Eye, Calendar, Download, Filter, ArrowUp, ArrowDown, Activity, Target, Zap } from 'lucide-react';
+import { BarChart3, TrendingUp, Users, DollarSign, Eye, Calendar, Download, Filter, ArrowUp, ArrowDown, Activity, Target, Zap, Link2 } from 'lucide-react';
+import { auditService } from '../../services/auditService';
 
 interface AnalyticsData {
   views: number;
@@ -18,22 +19,51 @@ export const AdminAnalyticsPage = () => {
   const [timeRange, setTimeRange] = useState('7d');
   const [loading, setLoading] = useState(true);
   const [analyticsData, setAnalyticsData] = useState<AnalyticsData>({
-    views: 45234,
-    newStudents: 1247,
-    revenue: 89450,
-    conversionRate: 4.8,
+    views: 0,
+    newStudents: 0,
+    revenue: 0,
+    conversionRate: 0,
     growth: {
-      views: 23,
-      students: 12,
-      revenue: 34,
-      conversion: 0.5
+      views: 0,
+      students: 0,
+      revenue: 0,
+      conversion: 0
     }
   });
 
   useEffect(() => {
-    setTimeout(() => {
+    const load = async () => {
+      // Mantém placeholders para o restante
       setLoading(false);
-    }, 1000);
+    };
+    load();
+  }, []);
+
+  // Métricas do Minisite
+  const [miniViews, setMiniViews] = useState(0);
+  const [miniClicks, setMiniClicks] = useState(0);
+  const [topCards, setTopCards] = useState<Array<{ title: string; count: number }>>([]);
+
+  useEffect(() => {
+    const loadMini = async () => {
+      try {
+        const events = await auditService.getAll();
+        const views = events.filter(e => e.action === 'minisite_view');
+        const clicks = events.filter(e => e.action === 'minisite_card_click');
+        setMiniViews(views.length);
+        setMiniClicks(clicks.length);
+        const map: Record<string, number> = {};
+        clicks.forEach((e: any) => {
+          const t = (e.notes || e.payload?.title || e.payload?.notes || '').toString() || 'Card';
+          const key = (e.payload?.title || t);
+          map[key] = (map[key] || 0) + 1;
+        });
+        const list = Object.entries(map).map(([title, count]) => ({ title, count }))
+          .sort((a, b) => b.count - a.count).slice(0, 5);
+        setTopCards(list);
+      } catch {}
+    };
+    loadMini();
   }, []);
 
   const stats = [
@@ -71,30 +101,11 @@ export const AdminAnalyticsPage = () => {
     }
   ];
 
-  const chartData = [
-    { name: 'Seg', views: 4000, students: 240, revenue: 12000 },
-    { name: 'Ter', views: 3000, students: 139, revenue: 8000 },
-    { name: 'Qua', views: 2000, students: 380, revenue: 15000 },
-    { name: 'Qui', views: 2780, students: 390, revenue: 18000 },
-    { name: 'Sex', views: 1890, students: 480, revenue: 22000 },
-    { name: 'Sáb', views: 2390, students: 380, revenue: 14000 },
-    { name: 'Dom', views: 3490, students: 430, revenue: 16450 }
-  ];
+  const chartData: Array<{ name: string; views: number; students: number; revenue: number }> = [];
 
-  const topCourses = [
-    { name: 'WhatsApp Business API', students: 347, revenue: 68359, growth: 23 },
-    { name: 'Copywriting para WhatsApp', students: 289, revenue: 56833, growth: 18 },
-    { name: 'Funis de Vendas', students: 234, revenue: 45998, growth: 15 },
-    { name: 'Automação com Bot', students: 198, revenue: 38922, growth: 12 },
-    { name: 'Marketing Digital', students: 156, revenue: 30672, growth: 8 }
-  ];
+  const topCourses: Array<{ name: string; students: number; revenue: number; growth: number }> = [];
 
-  const recentActivity = [
-    { time: 'Há 2 horas', action: 'Novo aluno cadastrado', user: 'Maria Silva', value: '+R$ 197' },
-    { time: 'Há 4 horas', action: 'Curso concluído', user: 'João Santos', value: '+R$ 297' },
-    { time: 'Há 6 horas', action: 'Nova venda', user: 'Funil de Vendas', value: '+R$ 197' },
-    { time: 'Há 8 horas', action: 'Novo aluno cadastrado', user: 'Ana Costa', value: '+R$ 397' }
-  ];
+  const recentActivity: Array<{ time: string; action: string; user: string; value: string }> = [];
 
   if (loading) {
     return (
@@ -180,6 +191,11 @@ export const AdminAnalyticsPage = () => {
                   <span className="text-xs text-gray-600">{data.name}</span>
                 </div>
               ))}
+              {chartData.length === 0 && (
+                <div className="w-full h-full flex items-center justify-center text-gray-500">
+                  Nenhum dado disponível
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -202,6 +218,42 @@ export const AdminAnalyticsPage = () => {
                   <span className="text-xs text-gray-600">{data.name}</span>
                 </div>
               ))}
+              {chartData.length === 0 && (
+                <div className="w-full h-full flex items-center justify-center text-gray-500">
+                  Nenhum dado disponível
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        {/* Links Analytics */}
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-2">
+            <Link2 size={20} />
+            Links
+          </h2>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <p className="text-sm text-gray-600">Visualizações</p>
+              <p className="text-2xl font-bold text-gray-900">{miniViews}</p>
+            </div>
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <p className="text-sm text-gray-600">Cliques</p>
+              <p className="text-2xl font-bold text-gray-900">{miniClicks}</p>
+            </div>
+          </div>
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold text-gray-800">Top Cards</h3>
+            <div className="mt-2 space-y-2">
+              {topCards.map((c, i) => (
+                <div key={i} className="flex items-center justify-between p-2 bg-gray-50 rounded">
+                  <span className="text-gray-700">{c.title}</span>
+                  <span className="text-gray-900 font-medium">{c.count}</span>
+                </div>
+              ))}
+              {topCards.length === 0 && (
+                <div className="text-gray-500 text-sm">Sem cliques registrados ainda.</div>
+              )}
             </div>
           </div>
         </div>
@@ -249,6 +301,9 @@ export const AdminAnalyticsPage = () => {
             </tbody>
           </table>
         </div>
+        {topCourses.length === 0 && (
+          <div className="text-center py-6 text-gray-500">Nenhum curso listado</div>
+        )}
       </div>
 
       {/* Activity and Performance */}
@@ -271,6 +326,9 @@ export const AdminAnalyticsPage = () => {
                 </div>
               </div>
             ))}
+            {recentActivity.length === 0 && (
+              <div className="text-center py-6 text-gray-500">Nenhuma atividade registrada</div>
+            )}
           </div>
         </div>
 
@@ -286,8 +344,7 @@ export const AdminAnalyticsPage = () => {
                 <p className="text-sm text-gray-600">Interação dos usuários</p>
               </div>
               <div className="text-right">
-                <p className="text-2xl font-bold text-purple-600">87%</p>
-                <p className="text-xs text-green-600">+5%</p>
+                <p className="text-2xl font-bold text-purple-600">0%</p>
               </div>
             </div>
             <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
@@ -296,8 +353,7 @@ export const AdminAnalyticsPage = () => {
                 <p className="text-sm text-gray-600">Duração das sessões</p>
               </div>
               <div className="text-right">
-                <p className="text-2xl font-bold text-blue-600">24m</p>
-                <p className="text-xs text-green-600">+12%</p>
+                <p className="text-2xl font-bold text-blue-600">0m</p>
               </div>
             </div>
             <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
@@ -306,8 +362,7 @@ export const AdminAnalyticsPage = () => {
                 <p className="text-sm text-gray-600">Alunos ativos mensais</p>
               </div>
               <div className="text-right">
-                <p className="text-2xl font-bold text-green-600">92%</p>
-                <p className="text-xs text-green-600">+3%</p>
+                <p className="text-2xl font-bold text-green-600">0%</p>
               </div>
             </div>
           </div>

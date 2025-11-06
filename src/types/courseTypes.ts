@@ -2,6 +2,7 @@ export type Lesson = {
   id: number;
   title: string;
   videoUrl: string;
+  embedHtml?: string;
   duration?: string;
   difficulty?: 'iniciante' | 'intermediario' | 'avancado';
   materials?: Array<{ id: number; name: string; url: string }>;

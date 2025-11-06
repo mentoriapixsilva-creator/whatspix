@@ -1,2 +1,2 @@
--- Dados de exemplo removidos
--- O sistema agora usa apenas dados locais para demonstração
+-- Seeds mínimos: nenhum dado sensível
+-- Observação: papel admin será concedido por script usando VITE_ADMIN_EMAIL

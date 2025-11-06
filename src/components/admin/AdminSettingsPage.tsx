@@ -1,5 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Settings, Save, Bell, Shield, Palette, Globe, Database, Moon, Sun, Upload, X, Eye, EyeOff } from 'lucide-react';
+import { Settings, Save, Bell, Shield, Palette, Globe, Database, Moon, Sun, Upload, X, Eye, EyeOff, LogOut } from 'lucide-react';
+import ConfirmModal from '../ConfirmModal';
+import { appSettingsService } from '../../services/supabaseService';
+import { supabase } from '../../lib/supabase';
+import { uploadLogo } from '../../services/storageService';
+import { useAuth } from '../../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 interface SystemSettings {
   siteName: string;
@@ -20,18 +26,20 @@ interface PasswordData {
 }
 
 export const AdminSettingsPage = () => {
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'general' | 'security' | 'appearance'>('general');
   const [settings, setSettings] = useState<SystemSettings>({
     siteName: 'Gil WhatsPix',
-    siteDescription: 'Plataforma de WhatsApp Marketing',
+    siteDescription: '',
     emailNotifications: true,
     pushNotifications: false,
     maintenanceMode: false,
     theme: 'light',
     language: 'pt-BR',
     backupFrequency: 'daily',
-    logoUrl: 'https://img.freepik.com/vetores-premium/icone-do-whatsapp-rede-social-para-mensagens-editorial-ilustracao-vetorial-vinnytsia-ucrania-9-de-junho-de-2022_350225-70.jpg?semt=ais_hybrid&w=740&q=80'
+    logoUrl: ''
   });
 
   const [passwordData, setPasswordData] = useState<PasswordData>({
@@ -47,43 +55,156 @@ export const AdminSettingsPage = () => {
   });
 
   const [logoPreview, setLogoPreview] = useState<string>('');
+  const [confirmState, setConfirmState] = useState<{ open: boolean; title: string; message: string; onConfirm: () => void }>({ open: false, title: '', message: '', onConfirm: () => {} });
 
   useEffect(() => {
-    setTimeout(() => {
-      setLoading(false);
-    }, 1000);
+    const loadSettings = async () => {
+      try {
+        const savedSettings = await appSettingsService.getSetting<SystemSettings>('system_settings');
+        if (savedSettings) {
+          setSettings(savedSettings);
+          if (savedSettings.logoUrl) {
+            setLogoPreview(savedSettings.logoUrl);
+          }
+        }
+      } catch (error) {
+        console.error('Erro ao carregar configurações:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadSettings();
   }, []);
 
-  const handleSaveSettings = () => {
-    // Simulação de salvamento
-    alert('Configurações salvas com sucesso!');
+  const handleSaveSettings = async () => {
+    try {
+      await appSettingsService.setSetting('system_settings', settings);
+      setConfirmState({
+        open: true,
+        title: 'Configurações Salvas',
+        message: 'As configurações foram salvas com sucesso!',
+        onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+      });
+    } catch (error) {
+      console.error('Erro ao salvar configurações:', error);
+      setConfirmState({
+        open: true,
+        title: 'Erro ao Salvar',
+        message: 'Ocorreu um erro ao salvar as configurações. Tente novamente.',
+        onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+      });
+    }
   };
 
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      alert('As senhas não coincidem!');
+      setConfirmState({
+        open: true,
+        title: 'Senha inválida',
+        message: 'As senhas não coincidem!',
+        onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+      });
       return;
     }
     
     if (passwordData.newPassword.length < 6) {
-      alert('A senha deve ter pelo menos 6 caracteres!');
+      setConfirmState({
+        open: true,
+        title: 'Senha inválida',
+        message: 'A senha deve ter pelo menos 6 caracteres!',
+        onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+      });
       return;
     }
 
-    // Simulação de alteração de senha
-    alert('Senha alterada com sucesso!');
-    setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: passwordData.newPassword
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      setConfirmState({
+        open: true,
+        title: 'Senha Alterada',
+        message: 'Sua senha foi alterada com sucesso!',
+        onConfirm: () => {
+          setConfirmState(prev => ({ ...prev, open: false }));
+          setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+        }
+      });
+    } catch (error: any) {
+      console.error('Erro ao alterar senha:', error);
+      setConfirmState({
+        open: true,
+        title: 'Erro ao Alterar Senha',
+        message: error.message || 'Ocorreu um erro ao alterar a senha. Tente novamente.',
+        onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+      });
+    }
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLogoPreview(reader.result as string);
-        setSettings({ ...settings, logoUrl: reader.result as string });
-      };
-      reader.readAsDataURL(file);
+      // Validar tipo de arquivo
+      if (!file.type.startsWith('image/')) {
+        setConfirmState({
+          open: true,
+          title: 'Arquivo Inválido',
+          message: 'Por favor, selecione apenas arquivos de imagem.',
+          onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+        });
+        return;
+      }
+
+      // Validar tamanho (máximo 2MB)
+      if (file.size > 2 * 1024 * 1024) {
+        setConfirmState({
+          open: true,
+          title: 'Arquivo Muito Grande',
+          message: 'O arquivo deve ter no máximo 2MB.',
+          onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+        });
+        return;
+      }
+
+      try {
+        // Preview local
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setLogoPreview(reader.result as string);
+        };
+        reader.readAsDataURL(file);
+
+        // Upload para o Supabase Storage
+        const uploadResult = await uploadLogo(file);
+        
+        // Atualizar configurações com a URL pública
+        const newSettings = { ...settings, logoUrl: uploadResult.publicUrl || uploadResult.fullPath };
+        setSettings(newSettings);
+
+        // Salvar automaticamente
+        await appSettingsService.setSetting('system_settings', newSettings);
+
+        setConfirmState({
+          open: true,
+          title: 'Logo Atualizado',
+          message: 'O logo foi enviado e salvo com sucesso!',
+          onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+        });
+      } catch (error) {
+        console.error('Erro ao fazer upload do logo:', error);
+        setConfirmState({
+          open: true,
+          title: 'Erro no Upload',
+          message: 'Ocorreu um erro ao enviar o logo. Tente novamente.',
+          onConfirm: () => setConfirmState(prev => ({ ...prev, open: false }))
+        });
+      }
     }
   };
 
@@ -104,19 +225,37 @@ export const AdminSettingsPage = () => {
 
   return (
     <div className="space-y-6">
+      <ConfirmModal
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        onConfirm={confirmState.onConfirm}
+        onCancel={() => setConfirmState(prev => ({ ...prev, open: false }))}
+        confirmLabel="OK"
+        cancelLabel="Fechar"
+      />
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Configurações</h1>
           <p className="text-gray-600">Gerencie as configurações gerais da plataforma</p>
         </div>
-        <button
-          onClick={handleSaveSettings}
-          className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
-        >
-          <Save size={20} />
-          Salvar Configurações
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleSaveSettings}
+            className="flex items-center gap-2 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition"
+          >
+            <Save size={20} />
+            Salvar Configurações
+          </button>
+          <button
+            onClick={() => { signOut(); navigate('/'); }}
+            className="flex items-center gap-2 border border-red-600 text-red-600 px-6 py-3 rounded-lg hover:bg-red-50 transition"
+          >
+            <LogOut size={20} />
+            Sair
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -425,6 +564,9 @@ export const AdminSettingsPage = () => {
                           src={logoPreview || settings.logoUrl}
                           alt="Logo"
                           className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
                         />
                       ) : (
                         <Upload size={32} className="text-gray-400" />

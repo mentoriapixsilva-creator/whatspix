@@ -11,7 +11,8 @@ import {
   LogOut,
   Home,
   Menu,
-  X
+  X,
+  Link2
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useState } from 'react';
@@ -27,42 +28,63 @@ export const AdminLayout = ({ children }: AdminLayoutProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const menuItems = [
+    // Início
     {
       id: '/admin',
       label: 'Dashboard',
       icon: LayoutDashboard,
       description: 'Visão geral'
     },
+    // Aulas
     {
       id: '/admin/courses',
-      label: 'Cursos',
+      label: 'Aulas',
       icon: GraduationCap,
-      description: 'Gerenciar cursos'
+      description: 'Gerenciar aulas'
     },
-    {
-      id: '/admin/students',
-      label: 'Alunos',
-      icon: Users,
-      description: 'Gerenciar alunos'
-    },
+    // Ofertas
     {
       id: '/admin/offers',
       label: 'Ofertas',
       icon: ShoppingCart,
       description: 'Gerenciar ofertas'
     },
+    // Loja
+    {
+      id: '/admin/store',
+      label: 'Loja',
+      icon: ShoppingCart,
+      description: 'Publicar na loja'
+    },
+    // Bot
     {
       id: '/admin/bot',
       label: 'Bot',
       icon: Bot,
       description: 'Configurar bot'
     },
+    // Links (novo)
+    {
+      id: '/admin/minisite',
+      label: 'Links',
+      icon: Link2,
+      description: 'Página de links'
+    },
+    // Alunos (após Bot, para padronizar posição)
+    {
+      id: '/admin/students',
+      label: 'Alunos',
+      icon: Users,
+      description: 'Gerenciar alunos'
+    },
+    // Analytics
     {
       id: '/admin/analytics',
       label: 'Analytics',
       icon: BarChart3,
       description: 'Ver relatórios'
     },
+    // Configurações
     {
       id: '/admin/settings',
       label: 'Configurações',

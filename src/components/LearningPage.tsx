@@ -1,5 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
-import { Play, Clock, BookOpen, CheckCircle, Bookmark, TrendingUp, Award, Users, Calendar, Video, FileText, Download, X, ChevronRight, Filter, Search } from 'lucide-react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+const ReactPlayer = lazy(() => import('react-player'));
+import EmbedHtmlPlayer from './EmbedHtmlPlayer';
+import { Play, Clock, BookOpen, CheckCircle, Bookmark as BookmarkIcon, TrendingUp, Award, Users, Calendar, Video, FileText, Download, X, ChevronRight, Filter, Search } from 'lucide-react';
 import { loadSharedCourses, SharedCourse } from '../services/dataService';
 import {
   getStudentProgress,
@@ -14,9 +16,12 @@ import {
   getAllCourseStatsSync,
   calculateCourseProgressSync,
   getCleanVideoUrl,
+  isScreenrecUrl,
+  getScreenrecEmbedUrl,
   getYouTubeThumbnail,
   formatDuration
 } from '../services/learningService';
+import type { Bookmark } from '../services/learningService';
 import { useAuth } from '../contexts/AuthContext';
 
 export const LearningPage = () => {
@@ -25,6 +30,7 @@ export const LearningPage = () => {
   const [activeTab, setActiveTab] = useState<'courses' | 'progress' | 'bookmarks'>('courses');
   const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
   const [selectedLesson, setSelectedLesson] = useState<string | null>(null);
+  const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null);
   const [videoProgress, setVideoProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showVideoPlayer, setShowVideoPlayer] = useState(false);
@@ -32,6 +38,7 @@ export const LearningPage = () => {
   const [filterLevel, setFilterLevel] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [courses, setCourses] = useState<SharedCourse[]>([]); // Adicionado useState para gerenciar os cursos
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
 
   // Carregar cursos inicialmente
   useEffect(() => {
@@ -65,7 +72,30 @@ export const LearningPage = () => {
   
 
   const studentProgress = getStudentProgressSync() || [];
-  const bookmarks = getBookmarksSync() || [];
+  // Carregar bookmarks do Supabase
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const bms = await getBookmarks();
+        if (mounted) setBookmarks(bms);
+      } catch (e) {
+        setBookmarks([]);
+      }
+    })();
+
+    const onBookmarks = async () => {
+      try {
+        const bms = await getBookmarks();
+        setBookmarks(bms);
+      } catch {}
+    };
+    window.addEventListener('bookmarksUpdated', onBookmarks as EventListener);
+    return () => {
+      mounted = false;
+      window.removeEventListener('bookmarksUpdated', onBookmarks as EventListener);
+    };
+  }, []);
   const courseStats = getAllCourseStatsSync() || {};
 
   // Filtrar cursos
@@ -94,46 +124,25 @@ export const LearningPage = () => {
   const currentCourseProgress = selectedCourse ? calculateCourseProgressSync(selectedCourse) : 0;
   const currentCourseStats = selectedCourse ? courseStats[selectedCourse] : null;
 
-  // Controle de vídeo
-  const videoRef = useRef<HTMLVideoElement>(null);
+  // Controle de vídeo com ReactPlayer
+  const playerRef = useRef<ReactPlayer>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
 
   useEffect(() => {
-    const handleVideoProgress = () => {
-      if (videoRef.current && selectedLesson) {
-        const progress = (videoRef.current.currentTime / videoRef.current.duration) * 100;
-        setVideoProgress(progress);
-        
-        // Salvar progresso a cada 10 segundos
-        if (Math.floor(videoRef.current.currentTime) % 10 === 0) {
-          updateStudentProgress(selectedCourse, selectedLesson, {
-            watchTime: Math.floor(videoRef.current.currentTime)
-          }).catch(error => console.error('Erro ao salvar progresso:', error));
-        }
-      }
-    };
-
-    const video = videoRef.current;
-    if (video) {
-      video.addEventListener('timeupdate', handleVideoProgress);
-      video.addEventListener('ended', () => {
-        updateStudentProgress(selectedCourse, selectedLesson, {
-          completed: true,
-          watchTime: Math.floor(video.duration)
-        }).catch(error => console.error('Erro ao marcar como concluído:', error));
-        setIsPlaying(false);
-      });
-      video.addEventListener('play', () => setIsPlaying(true));
-      video.addEventListener('pause', () => setIsPlaying(false));
+    // Atualizar módulo selecionado quando curso/aula mudarem
+    if (selectedCourse && selectedLesson) {
+      const course = courses.find(c => c.id === selectedCourse);
+      const module = course?.modules?.find(m => m.lessons.some(l => l.id.toString() === selectedLesson));
+      setSelectedModuleId(module?.id || null);
+    } else {
+      setSelectedModuleId(null);
     }
 
-    return () => {
-      if (video) {
-        video.removeEventListener('timeupdate', handleVideoProgress);
-        video.removeEventListener('ended', () => {});
-        video.removeEventListener('play', () => {});
-        video.removeEventListener('pause', () => {});
-      }
-    };
+    // Com ReactPlayer, progresso é tratado via onProgress
+    setVideoProgress(0);
+    setCurrentTime(0);
+    setIsPlaying(false);
   }, [selectedCourse, selectedLesson]);
 
   const handleLessonClick = async (courseId: string, lessonId: string) => {
@@ -146,7 +155,9 @@ export const LearningPage = () => {
     // Marcar aula como iniciada
     if (courseId && lessonId) {
       try {
-        await updateStudentProgress(courseId || '', lessonId || '', {});
+        const course = courses.find(c => c.id === courseId);
+        const module = course?.modules?.find(m => m.lessons.some(l => l.id.toString() === lessonId));
+        await updateStudentProgress(courseId || '', lessonId || '', { moduleId: module?.id });
       } catch (error) {
         console.error('Erro ao marcar aula como iniciada:', error);
       }
@@ -155,12 +166,11 @@ export const LearningPage = () => {
 
   const handleBookmark = async (courseId: string, lessonId: string) => {
     const lesson = courseLessons.find(l => l.id.toString() === lessonId);
-    if (lesson && videoRef.current) {
+    if (lesson && playerRef.current) {
       try {
-        await addBookmark(courseId, lessonId, videoRef.current.currentTime);
-        // Recarregar bookmarks
-        const updatedBookmarks = await getBookmarks();
-        // Não há estado setBookmarks, apenas atualiza o localStorage
+        const now = playerRef.current.getCurrentTime();
+        await addBookmark(courseId, lessonId, now);
+        await getBookmarks();
       } catch (error) {
         console.error('Erro ao adicionar bookmark:', error);
       }
@@ -168,17 +178,24 @@ export const LearningPage = () => {
   };
 
   const handleVideoSeek = (position: number) => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = position;
+    if (playerRef.current) {
+      playerRef.current.seekTo(position, 'seconds');
     }
   };
 
   const togglePlayPause = () => {
-    if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
-      } else {
-        videoRef.current.play();
+    setIsPlaying(prev => !prev);
+  };
+
+  const onPlayerProgress = (state: { played: number; playedSeconds: number }) => {
+    setVideoProgress(state.played * 100);
+    setCurrentTime(state.playedSeconds);
+    if (selectedCourse && selectedLesson) {
+      if (Math.floor(state.playedSeconds) % 10 === 0) {
+        updateStudentProgress(selectedCourse || '', selectedLesson || '', {
+          moduleId: selectedModuleId || undefined,
+          watchTime: Math.floor(state.playedSeconds)
+        }).catch(error => console.error('Erro ao salvar progresso:', error));
       }
     }
   };
@@ -323,31 +340,42 @@ export const LearningPage = () => {
       <div className="max-w-7xl mx-auto px-4 py-6">
         {activeTab === 'courses' && (
           <div>
-            {activeView === 'grid' ? (
+            {enrolledCourses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 bg-white rounded-xl shadow-lg">
+                <div className="text-5xl mb-4">📚</div>
+                <h3 className="text-xl font-semibold text-gray-900">Nenhum curso disponível no momento</h3>
+                <p className="text-gray-600 mt-2 text-center max-w-md">
+                  Assim que novos cursos forem publicados, eles aparecerão aqui. Volte mais tarde!
+                </p>
+              </div>
+            ) : activeView === 'grid' ? (
               /* Visualização em Grade */
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
                 {enrolledCourses.map((course) => (
                   <div
                     key={course.id}
-                    className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition cursor-pointer"
+                    className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-lg transition cursor-pointer"
                     onClick={() => setSelectedCourse(course.id)}
                   >
                     <div className="relative">
                       <img
-                        src={course.thumbnail}
+                        src={resolveCourseThumbnail(course)}
                         alt={course.title}
-                        className="w-full h-48 object-cover"
+                        className="w-full h-36 sm:h-44 object-cover"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
                       />
                       <div className="absolute top-2 right-2 bg-green-500 text-white px-2 py-1 rounded-full text-xs font-bold">
                         NOVO
                       </div>
                     </div>
-                    <div className="p-6">
-                      <h3 className="text-lg font-bold text-gray-900 mb-2">{course.title}</h3>
-                      <p className="text-gray-600 text-sm mb-4 line-clamp-2">{course.description}</p>
+                    <div className="p-4 sm:p-6">
+                      <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-2">{course.title}</h3>
+                      <p className="text-gray-600 text-sm mb-3 line-clamp-2">{course.description}</p>
                       
                       <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-4 text-sm text-gray-600">
+                        <div className="flex items-center gap-3 text-sm text-gray-600">
                           <div className="flex items-center gap-1">
                             <Users size={16} />
                             <span>{course.students} alunos</span>
@@ -357,25 +385,27 @@ export const LearningPage = () => {
                             <span>{course.duration}</span>
                           </div>
                         </div>
-                        <div className="text-lg font-bold text-[#25d366]">{course.price}</div>
+                        <div className="text-base sm:text-lg font-bold text-[#25d366]">{course.price}</div>
                       </div>
                       
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div
-                              className="bg-[#25d366] h-2 rounded-full transition-all duration-300"
+                          <div className="w-full bg-gray-200 rounded-full h-1.5">
+                          <div
+                              className="bg-[#25d366] h-1.5 rounded-full transition-all duration-300"
                               style={{ width: `${currentCourseProgress}%` }}
                             ></div>
                           </div>
-                          <span className="text-sm text-gray-600 ml-2">{currentCourseProgress}%</span>
+                          <span className="text-xs sm:text-sm text-gray-600 ml-2">{currentCourseProgress}%</span>
                         </div>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleLessonClick(course.id, courseLessons[0]?.id.toString() || '');
+                            const lessons = (course.modules || []).flatMap(m => m.lessons).filter(l => l.published);
+                            const firstLessonId = lessons[0]?.id?.toString() || '';
+                            handleLessonClick(course.id, firstLessonId);
                           }}
-                          className="bg-[#25d366] text-white px-4 py-2 rounded-lg hover:bg-[#1fbd59] transition flex items-center gap-2"
+                          className="bg-[#25d366] text-white px-3 py-2 rounded-lg hover:bg-[#1fbd59] transition flex items-center gap-2"
                         >
                           <Play size={16} />
                           <span>Assistir Agora</span>
@@ -387,25 +417,28 @@ export const LearningPage = () => {
               </div>
             ) : (
               /* Visualização em Lista */
-              <div className="space-y-4">
+              <div className="space-y-3 sm:space-y-4">
                 {enrolledCourses.map((course) => (
                   <div
                     key={course.id}
-                    className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition cursor-pointer"
+                    className="bg-white rounded-xl shadow-md p-4 sm:p-5 hover:shadow-lg transition cursor-pointer"
                     onClick={() => setSelectedCourse(course.id)}
                   >
                     <div className="flex items-start gap-4">
                       <img
-                        src={course.thumbnail}
+                        src={resolveCourseThumbnail(course)}
                         alt={course.title}
-                        className="w-24 h-24 rounded-lg object-cover flex-shrink-0"
+                        className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg object-cover flex-shrink-0"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
                       />
                       <div className="flex-1">
-                        <h3 className="text-lg font-bold text-gray-900 mb-2">{course.title}</h3>
-                        <p className="text-gray-600 text-sm mb-4 line-clamp-2">{course.description}</p>
+                        <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-2">{course.title}</h3>
+                        <p className="text-gray-600 text-sm mb-3 line-clamp-2">{course.description}</p>
                         
                         <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center gap-4 text-sm text-gray-600">
+                          <div className="flex items-center gap-3 text-sm text-gray-600">
                             <div className="flex items-center gap-1">
                               <Users size={16} />
                               <span>{course.students} alunos</span>
@@ -415,14 +448,14 @@ export const LearningPage = () => {
                               <span>{course.duration}</span>
                             </div>
                           </div>
-                          <div className="text-lg font-bold text-[#25d366]">{course.price}</div>
+                          <div className="text-base sm:text-lg font-bold text-[#25d366]">{course.price}</div>
                         </div>
                         
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div className="w-full bg-gray-200 rounded-full h-1.5">
                               <div
-                                className="bg-[#25d366] h-2 rounded-full transition-all duration-300"
+                                className="bg-[#25d366] h-1.5 rounded-full transition-all duration-300"
                                 style={{ width: `${calculateCourseProgressSync(course.id)}%` }}
                               ></div>
                             </div>
@@ -431,7 +464,9 @@ export const LearningPage = () => {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleLessonClick(course.id, courseLessons[0]?.id.toString() || '');
+                              const lessons = (course.modules || []).flatMap(m => m.lessons).filter(l => l.published);
+                              const firstLessonId = lessons[0]?.id?.toString() || '';
+                              handleLessonClick(course.id, firstLessonId);
                             }}
                             className="bg-[#25d366] text-white px-4 py-2 rounded-lg hover:bg-[#1fbd59] transition flex items-center gap-2"
                           >
@@ -654,13 +689,60 @@ export const LearningPage = () => {
                 {/* Player de Vídeo */}
                 <div className="flex-1 bg-black flex flex-col">
                   <div className="relative flex-1">
-                    <video
-                      ref={videoRef}
-                      className="w-full h-full"
-                      src={getCleanVideoUrl(courseLessons.find(l => l.id.toString() === selectedLesson)?.videoUrl || '')}
-                      controls={false}
-                      autoPlay
-                    />
+                    {(() => {
+                      const lessonObj: any = courseLessons.find(l => l.id.toString() === selectedLesson) || {};
+                      if (lessonObj.embedHtml) {
+                        return <EmbedHtmlPlayer html={lessonObj.embedHtml} className="w-full h-full" />;
+                      }
+                      const rawUrl = lessonObj.videoUrl || '';
+                      const cleaned = getCleanVideoUrl(rawUrl);
+                      if (isScreenrecUrl(cleaned)) {
+                        return (
+                          <iframe
+                            src={getScreenrecEmbedUrl(cleaned)}
+                            width="100%"
+                            height="100%"
+                            frameBorder={0}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                            allowFullScreen
+                          />
+                        );
+                      }
+                      return (
+                        <Suspense fallback={<div className="text-white p-3">Carregando player...</div>}>
+                        <ReactPlayer
+                          ref={playerRef}
+                          url={cleaned}
+                          playing={isPlaying}
+                          controls={false}
+                          width="100%"
+                          height="100%"
+                          onProgress={onPlayerProgress}
+                          onDuration={(d) => setDuration(d)}
+                          onEnded={() => {
+                            updateStudentProgress(selectedCourse || '', selectedLesson || '', {
+                              moduleId: selectedModuleId || undefined,
+                              completed: true,
+                              watchTime: Math.floor(playerRef.current?.getDuration() || 0)
+                            }).catch(error => console.error('Erro ao marcar como concluído:', error));
+                            setIsPlaying(false);
+                          }}
+                          onPlay={() => setIsPlaying(true)}
+                          onPause={() => setIsPlaying(false)}
+                          config={{
+                            youtube: {
+                              playerVars: {
+                                modestbranding: 1,
+                                rel: 0,
+                                controls: 0,
+                                disablekb: 1
+                              }
+                            }
+                          }}
+                        />
+                        </Suspense>
+                      );
+                    })()}
                     
                     {/* Controles Customizados */}
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-black p-4">
@@ -686,7 +768,7 @@ export const LearningPage = () => {
                           </button>
                           
                           <div className="text-white text-sm">
-                            {formatDuration(Math.floor(videoProgress * (videoRef.current?.duration || 0) / 100))} / {formatDuration(videoRef.current?.duration || 0)}
+                            {formatDuration(Math.floor(currentTime))} / {formatDuration(duration || 0)}
                           </div>
                           
                           <button
@@ -735,3 +817,34 @@ export const LearningPage = () => {
     </div>
   );
 };
+  // Resolver thumbnail de curso: usa a do curso se válida; senão, tenta da primeira aula; senão, placeholder
+  const isValidImageUrl = (url?: string) => {
+    if (!url) return false;
+    const u = url.trim();
+    return (
+      u.startsWith('http://') ||
+      u.startsWith('https://') ||
+      u.startsWith('blob:') ||
+      u.startsWith('data:image/')
+    );
+  };
+  const resolveCourseThumbnail = (course: SharedCourse) => {
+    // 1) Prioriza thumbnail do curso (upload em "course-thumbnails")
+    if (isValidImageUrl(course.thumbnail)) return course.thumbnail;
+
+    // 2) Usa imagem de módulo definida pelo admin (app_settings ou coluna modules.image_url)
+    const moduleImage = (course.modules || [])
+      .map((m: any) => (m?.image || '').trim())
+      .find((img: string) => isValidImageUrl(img));
+    if (moduleImage) return moduleImage as string;
+
+    // 3) Fallback: thumbnail do YouTube da primeira aula publicada com vídeo
+    const firstVideoUrl = (course.modules || [])
+      .flatMap((m: any) => m.lessons || [])
+      .filter((l: any) => l.published && !!l.videoUrl)[0]?.videoUrl || '';
+    const ytThumb = getYouTubeThumbnail(firstVideoUrl);
+    if (isValidImageUrl(ytThumb)) return ytThumb;
+
+    // 4) Último fallback: placeholder estático
+    return 'https://via.placeholder.com/800x400?text=Curso';
+  };

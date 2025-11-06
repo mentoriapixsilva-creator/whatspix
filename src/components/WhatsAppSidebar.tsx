@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
   GraduationCap,
@@ -7,7 +7,10 @@ import {
   User,
   Search,
   Users,
-  ShoppingCart
+  ShoppingCart,
+  Settings,
+  Bookmark,
+  LogOut
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -25,13 +28,11 @@ interface WhatsAppSidebarProps {
 
 export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
   const location = useLocation();
-  const { user, profile } = useAuth();
+  const navigate = useNavigate();
+  const { user, profile, signOut } = useAuth();
 
-  // Verificar se é admin - IMPLEMENTAÇÃO SEGURA BASEADA EM PERFIL
-  const isAdmin = (profile?.level ?? 0) >= 10 ||
-                 user?.email === 'whatspix@gmail.com' ||
-                 (profile?.role === 'admin') ||
-                 (profile?.claims?.admin === true);
+  // Verificar se é admin: exclusivamente por role/email (definido no AuthContext)
+  const isAdmin = user?.role === 'admin';
 
   const tabs: SidebarTab[] = [
     {
@@ -53,6 +54,18 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
       avatarColor: 'bg-red-500'
     },
     {
+      id: '/loja',
+      label: 'Loja',
+      icon: ShoppingCart,
+      avatarColor: 'bg-emerald-500'
+    },
+    {
+      id: '/salvos',
+      label: 'Salvos',
+      icon: Bookmark,
+      avatarColor: 'bg-teal-500'
+    },
+    {
       id: '/bot',
       label: 'Bot',
       icon: Bot,
@@ -65,22 +78,12 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
       avatarColor: 'bg-purple-600'
     },
     {
-      id: '/loja',
-      label: 'Loja',
-      icon: ShoppingCart,
-      avatarColor: 'bg-emerald-500'
-    }
-  ];
-
-  // Adicionar perfil
-  if (user) {
-    tabs.push({
       id: '/profile',
-      label: profile?.display_name || user.email || 'Perfil',
+      label: profile?.display_name || user?.email || 'Perfil',
       icon: User,
       avatarColor: 'bg-gradient-to-br from-[#25d366] to-[#128c7e]'
-    });
-  }
+    }
+  ];
 
   // Adicionar admin se for admin
   if (isAdmin) {
@@ -97,9 +100,10 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
     '/dashboard': 'Ver início',
     '/membros': 'Ver aulas disponíveis',
     '/offers': 'Ver ofertas',
+    '/loja': 'Compre sua oferta',
+    '/salvos': 'Itens marcados como salvos',
     '/bot': 'Como usar o bot',
     '/alunos': 'Resultados',
-    '/loja': 'Compre sua oferta',
     '/profile': 'Seu perfil',
     '/admin': 'Painel administrativo'
   };
@@ -113,6 +117,7 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
             src="https://img.freepik.com/vetores-premium/icone-do-whatsapp-rede-social-para-mensagens-editorial-ilustracao-vetorial-vinnytsia-ucrania-9-de-junho-de-2022_350225-70.jpg?semt=ais_hybrid&w=740&q=80"
             alt="WhatsApp Logo"
             className="w-10 h-10 rounded-full object-cover"
+            loading="lazy"
           />
           <div>
             <h2 className="text-lg font-semibold">Gil WhatsPix</h2>
@@ -191,15 +196,43 @@ export const WhatsAppSidebar = ({  }: WhatsAppSidebarProps) => {
       </div>
 
       {/* Footer da Sidebar */}
-      <div className="p-4 border-t border-gray-200 bg-gray-50 flex-shrink-0">
-        <div className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors">
-          <div className="w-8 h-8 bg-gray-400 rounded-full flex items-center justify-center">
-            <User size={16} className="text-white" />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium text-gray-700">Configurações</p>
-          </div>
-        </div>
+      <div className="p-4 border-t border-gray-200 bg-gray-50 flex-shrink-0 space-y-2">
+        {user && (
+          <>
+            {isAdmin && (() => {
+              const settingsTarget = '/admin/settings';
+              const isActive = location.pathname.startsWith(settingsTarget);
+              return (
+                <Link
+                  to={settingsTarget}
+                  title="Abrir Configurações"
+                  className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
+                    isActive ? 'bg-[#e1f5fe]' : 'hover:bg-gray-100'
+                  }`}
+                >
+                  <div className="w-8 h-8 bg-gray-400 rounded-full flex items-center justify-center">
+                    <Settings size={16} className="text-white" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-gray-700">Configurações</p>
+                  </div>
+                </Link>
+              );
+            })()}
+            <button
+              onClick={() => { signOut(); navigate('/'); }}
+              title="Sair"
+              className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-red-50 text-red-600 transition-colors"
+            >
+              <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center">
+                <LogOut size={16} className="text-white" />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium">Sair</p>
+              </div>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

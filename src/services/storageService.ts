@@ -4,9 +4,11 @@ import { supabase } from '../lib/supabase';
 export type StorageBucket = 
   | 'avatars'
   | 'course-thumbnails'
+  | 'module-images'
   | 'lesson-materials'
   | 'creative-files'
-  | 'offer-attachments';
+  | 'offer-attachments'
+  | 'logos';
 
 // Interface para metadados de upload
 export interface UploadMetadata {
@@ -24,27 +26,39 @@ export interface UploadResult {
 
 // Classe para gerenciar operações de Storage
 export class StorageService {
+  // Validação de arquivo por bucket
+  private validateFileForBucket(bucketName: StorageBucket, file: File) {
+    const allowed = this.getAllowedMimeTypes(bucketName);
+    const type = file.type || '';
+    const isAllowed = allowed.includes('*/*') || allowed.includes(type);
+    if (!isAllowed) {
+      throw new Error(`Formato inválido para '${bucketName}'. Tipos permitidos: ${allowed.join(', ')}`);
+    }
+    // Limites simples de tamanho (imagens até 10MB; outros 50MB)
+    const isImage = /^image\//.test(type);
+    const maxBytes = isImage ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      throw new Error(`Arquivo muito grande. Limite: ${isImage ? '10MB' : '50MB'}`);
+    }
+  }
   // Garantir que o bucket existe
-  private async ensureBucket(bucketName: StorageBucket): Promise<void> {
+  async ensureBucket(bucketName: StorageBucket): Promise<void> {
+    if (bucketName !== 'lesson-materials') return;
     try {
-      const { data: buckets } = await supabase.storage.listBuckets();
-      const bucketExists = buckets?.some(bucket => bucket.name === bucketName);
-      
-      if (!bucketExists) {
-        const { error } = await supabase.storage.createBucket(bucketName, {
-          public: bucketName !== 'lesson-materials', // Materiais de aula são privados
-          fileSizeLimit: bucketName === 'creative-files' ? 50 * 1024 * 1024 : 10 * 1024 * 1024, // 50MB para criativos, 10MB para outros
-          allowedMimeTypes: this.getAllowedMimeTypes(bucketName)
-        });
-        
-        if (error) {
-          console.error(`Erro ao criar bucket ${bucketName}:`, error);
-          throw error;
+      // Invoca função edge admin-only para garantir/criar o bucket
+      const { data, error } = await (supabase as any).functions.invoke('ensure-lesson-materials-bucket', {
+        body: { ensure: bucketName }
+      });
+      if (error) {
+        // Não bloqueia o fluxo: apenas registra e segue (fallbacks tratarão)
+        console.warn('Falha ao garantir bucket via função edge:', error.message || error);
+      } else {
+        if (data?.ensured) {
+          console.info(`Bucket '${bucketName}' garantido:`, data);
         }
       }
-    } catch (error) {
-      console.error(`Erro ao verificar bucket ${bucketName}:`, error);
-      throw error;
+    } catch (e: any) {
+      console.warn('Erro ao invocar função ensure-lesson-materials-bucket:', e?.message || e);
     }
   }
 
@@ -55,6 +69,8 @@ export class StorageService {
         return ['image/jpeg', 'image/png', 'image/webp'];
       case 'course-thumbnails':
         return ['image/jpeg', 'image/png', 'image/webp'];
+      case 'module-images':
+        return ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
       case 'lesson-materials':
         return ['application/pdf', 'text/plain', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
       case 'creative-files':
@@ -76,6 +92,9 @@ export class StorageService {
     try {
       // Garantir que o bucket existe
       await this.ensureBucket(bucketName);
+
+      // Validação de tipo/tamanho
+      this.validateFileForBucket(bucketName, file);
 
       // Fazer upload
       const { data, error } = await supabase.storage
@@ -123,6 +142,12 @@ export class StorageService {
       await this.ensureBucket(bucketName);
 
       return new Promise((resolve, reject) => {
+        try {
+          this.validateFileForBucket(bucketName, file);
+        } catch (valErr) {
+          reject(valErr);
+          return;
+        }
         const uploadPromise = supabase.storage
           .from(bucketName)
           .upload(filePath, file, {
@@ -332,18 +357,100 @@ export const storageService = new StorageService();
 export const uploadAvatar = (userId: string, file: File): Promise<UploadResult> => {
   const fileExt = file.name.split('.').pop();
   const fileName = `${userId}_${Date.now()}.${fileExt}`;
-  return storageService.uploadFile('avatars', fileName, file, {
-    contentType: file.type,
-    metadata: { userId, uploadedAt: new Date().toISOString() }
-  });
+  // Cadeia de fallbacks: tenta buckets públicos conhecidos na sequência
+  const candidates: StorageBucket[] = ['avatars', 'course-thumbnails', 'creative-files', 'offer-attachments', 'logos'];
+  
+  const tryUpload = async (index: number): Promise<UploadResult> => {
+    if (index >= candidates.length) {
+      // Fallback final: converter para base64 e armazenar como texto
+      console.warn('Nenhum bucket disponível, usando fallback base64');
+      return await fallbackToBase64(userId, file);
+    }
+    
+    const bucket = candidates[index];
+    const name = index === 0 ? fileName : `avatar_${userId}_${Date.now()}.${fileExt}`;
+    
+    try {
+      // Validação focada em imagem
+      const type = file.type || '';
+      if (!/^image\/(jpeg|png|webp)$/i.test(type)) {
+        throw new Error('Formato inválido. Use JPG, PNG ou WEBP');
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error('Arquivo muito grande (máx. 10MB)');
+      }
+      
+      // Tentar upload diretamente sem depender de ensureBucket
+      try {
+        return await storageService.uploadFile(bucket, name, file, {
+          contentType: file.type,
+          cacheControl: index === 0 ? undefined : '604800',
+          metadata: { userId, uploadedAt: new Date().toISOString(), ...(index > 0 ? { fallbackFrom: candidates[index - 1] } : {}) }
+        });
+      } catch (uploadErr: any) {
+        const uploadMsg = String((uploadErr && (uploadErr.message || uploadErr.error || uploadErr)) || '');
+        if (/bucket\s*not\s*found|not\s*authorized|invalid\s*bucket/i.test(uploadMsg)) {
+          console.warn(`Bucket '${bucket}' indisponível, tentando próximo…`);
+          return await tryUpload(index + 1);
+        }
+        throw uploadErr;
+      }
+    } catch (err: any) {
+      const msg = String((err && (err.message || err.error || err)) || '');
+      if (/bucket\s*not\s*found|not\s*authorized|invalid\s*bucket/i.test(msg)) {
+        console.warn(`Bucket '${bucket}' indisponível, tentando próximo…`);
+        return await tryUpload(index + 1);
+      }
+      throw err;
+    }
+  };
+  
+  return tryUpload(0);
 };
+
+// Fallback para converter imagem em base64 quando nenhum bucket estiver disponível
+async function fallbackToBase64(userId: string, file: File): Promise<UploadResult> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    
+    reader.onload = () => {
+      const base64Data = reader.result as string;
+      // Retorna um resultado simulado com a URL base64
+      resolve({
+        path: `base64_${userId}_${Date.now()}`,
+        fullPath: `base64_${userId}_${Date.now()}`,
+        publicUrl: base64Data
+      });
+    };
+    
+    reader.onerror = () => {
+      reject(new Error('Falha ao converter imagem para base64'));
+    };
+    
+    reader.readAsDataURL(file);
+  });
+}
 
 export const uploadCourseThumbnail = (courseId: string, file: File): Promise<UploadResult> => {
   const fileExt = file.name.split('.').pop();
   const fileName = `course_${courseId}_${Date.now()}.${fileExt}`;
   return storageService.uploadFile('course-thumbnails', fileName, file, {
     contentType: file.type,
+    cacheControl: '604800',
     metadata: { courseId, uploadedAt: new Date().toISOString() }
+  });
+};
+
+// Upload de imagem de módulo com cache agressivo
+export const uploadModuleImage = (ownerId: string, file: File): Promise<UploadResult> => {
+  const fileExt = file.name.split('.').pop();
+  const safeOwner = ownerId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const fileName = `module_${safeOwner}_${Date.now()}.${fileExt}`;
+  // Usa bucket existente e público para evitar erro de criação com chave anônima
+  return storageService.uploadFile('course-thumbnails', fileName, file, {
+    contentType: file.type,
+    cacheControl: '604800',
+    metadata: { ownerId: safeOwner, uploadedAt: new Date().toISOString() }
   });
 };
 
@@ -354,9 +461,43 @@ export const uploadLessonMaterial = (
 ): Promise<UploadResult> => {
   const fileExt = file.name.split('.').pop();
   const fileName = `lesson_${lessonId}_${Date.now()}.${fileExt}`;
+  // Tenta enviar para 'lesson-materials'; se o bucket não existir, usa fallback 'creative-files'
   return storageService.uploadFileWithProgress('lesson-materials', fileName, file, onProgress, {
     contentType: file.type,
     metadata: { lessonId, uploadedAt: new Date().toISOString() }
+  }).catch(async (err) => {
+    const msg = String((err && (err.message || err.error || err)) || '');
+    const isBucketMissing = /bucket\s*not\s*found/i.test(msg);
+    if (!isBucketMissing) throw err;
+    console.warn("Bucket 'lesson-materials' ausente, usando fallback 'creative-files'.");
+    try {
+      return await storageService.uploadFileWithProgress('creative-files', fileName, file, onProgress, {
+        contentType: file.type,
+        metadata: { lessonId, uploadedAt: new Date().toISOString(), fallbackFrom: 'lesson-materials' }
+      });
+    } catch (err2: any) {
+      const msg2 = String((err2 && (err2.message || err2.error || err2)) || '');
+      if (/bucket\s*not\s*found/i.test(msg2)) {
+        console.warn("Bucket 'creative-files' ausente, tentando 'offer-attachments'.");
+        try {
+          return await storageService.uploadFileWithProgress('offer-attachments', fileName, file, onProgress, {
+            contentType: file.type,
+            metadata: { lessonId, uploadedAt: new Date().toISOString(), fallbackFrom: 'creative-files' }
+          });
+        } catch (err3: any) {
+          const msg3 = String((err3 && (err3.message || err3.error || err3)) || '');
+          if (/bucket\s*not\s*found/i.test(msg3)) {
+            console.warn("Bucket 'offer-attachments' ausente, tentando 'course-thumbnails'.");
+            return await storageService.uploadFileWithProgress('course-thumbnails', fileName, file, onProgress, {
+              contentType: file.type,
+              metadata: { lessonId, uploadedAt: new Date().toISOString(), fallbackFrom: 'offer-attachments' }
+            });
+          }
+          throw err3;
+        }
+      }
+      throw err2;
+    }
   });
 };
 
@@ -382,5 +523,14 @@ export const uploadOfferAttachment = (
   return storageService.uploadFile('offer-attachments', fileName, file, {
     contentType: file.type,
     metadata: { offerId, uploadedAt: new Date().toISOString() }
+  });
+};
+
+export const uploadLogo = (file: File): Promise<UploadResult> => {
+  const fileExt = file.name.split('.').pop();
+  const fileName = `logo_${Date.now()}.${fileExt}`;
+  return storageService.uploadFile('logos', fileName, file, {
+    contentType: file.type,
+    metadata: { uploadedAt: new Date().toISOString() }
   });
 };

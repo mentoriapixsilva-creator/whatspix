@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, Volume2, VolumeX, Maximize, BookmarkPlus, BookmarkMinus, ArrowLeft, ArrowRight, Clock, Users, Award, Star } from 'lucide-react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { Play, Pause, Volume2, VolumeX, Maximize, BookmarkPlus, BookmarkMinus, ArrowLeft, ArrowRight, Clock, Users, Award, Star, BookOpen, TrendingUp, Bookmark as BookmarkIcon, CheckCircle, Calendar, Menu } from 'lucide-react';
 import { loadSharedCourses, SharedCourse } from '../services/dataService';
 import { 
   getStudentProgress, 
@@ -14,20 +14,56 @@ import {
   StudentProgress,
   Bookmark
 } from '../services/learningService';
-import { getCleanVideoUrl, getYouTubeThumbnail, formatDuration } from '../services/learningService';
+import { getYouTubeThumbnail, formatDuration, getAllCourseStatsSync, calculateCourseProgressSync } from '../services/learningService';
+import { useAuth } from '../contexts/AuthContext';
+const ReactPlayer = lazy(() => import('react-player'));
+import EmbedHtmlPlayer from './EmbedHtmlPlayer';
 
-const MembersAreaPage: React.FC = () => {
+// Helpers para resolver thumbnail com fallback inteligente
+const DEFAULT_THUMBNAIL = 'https://via.placeholder.com/800x400?text=Curso';
+const isValidImageUrl = (url?: string): boolean => {
+  if (!url) return false;
+  // Aceitar URLs http(s) com extensões comuns de imagem ou supabase/storage
+  const hasImageExt = /\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(url);
+  const isHttp = /^https?:\/\//i.test(url);
+  const isSupabase = /supabase|storage|object/i.test(url);
+  return isHttp && (hasImageExt || isSupabase);
+};
+
+const resolveCourseThumbnail = (course: SharedCourse): string => {
+  // 1) Usar thumbnail do curso se for válida
+  if (isValidImageUrl(course.thumbnail)) return course.thumbnail as string;
+
+  // 2) Tentar extrair thumbnail do primeiro vídeo YouTube disponível nas aulas
+  const firstLessonWithVideo = course?.modules?.flatMap(m => m.lessons || [])
+    .find(l => typeof l.videoUrl === 'string' && /youtube\.com|youtu\.be|youtube\.com\/embed/i.test(l.videoUrl));
+  if (firstLessonWithVideo && firstLessonWithVideo.videoUrl) {
+    const ytThumb = getYouTubeThumbnail(firstLessonWithVideo.videoUrl);
+    if (ytThumb) return ytThumb;
+  }
+
+  // 3) Fallback padrão
+  return DEFAULT_THUMBNAIL;
+};
+
+  const MembersAreaPage: React.FC = () => {
+  const { user, profile } = useAuth();
   const [courses, setCourses] = useState<SharedCourse[]>([]);
-  const [selectedCourse, setSelectedCourse] = useState<string>('');
-  const [selectedLesson, setSelectedLesson] = useState<string>('');
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [activeTab, setActiveTab] = useState<'courses' | 'progress' | 'bookmarks'>('courses');
+  const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
+  const [selectedLesson, setSelectedLesson] = useState<string | null>(null);
+  const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [videoProgress, setVideoProgress] = useState(0);
   const [studentProgress, setStudentProgress] = useState<StudentProgress[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [showBookmarks, setShowBookmarks] = useState(false);
-  const videoRef = useRef<HTMLIFrameElement>(null);
+  const [showVideoPlayer, setShowVideoPlayer] = useState(false);
+  const [isLessonDrawerOpen, setLessonDrawerOpen] = useState(false);
+  const playerRef = useRef<ReactPlayer>(null);
 
   useEffect(() => {
     const loadData = async () => {
@@ -55,6 +91,7 @@ const MembersAreaPage: React.FC = () => {
   }, []);
 
   const currentCourseProgress = selectedCourse ? calculateCourseProgressSync(selectedCourse) : 0;
+  const courseStats = getAllCourseStatsSync() || {};
 
   // Filtrar cursos do aluno
   const enrolledCourses = courses.filter(course => {
@@ -65,52 +102,24 @@ const MembersAreaPage: React.FC = () => {
   // Obter aulas do curso selecionado
   const selectedCourseData = courses.find(c => c.id === selectedCourse);
   const courseLessons = selectedCourseData?.modules?.flatMap(module => module.lessons) || [];
+  const selectedModuleLessons = selectedCourseData?.modules?.find(m => m.id === selectedModuleId)?.lessons || [];
 
-  // Progresso do curso atual
-  const currentCourseProgress = selectedCourse ? calculateCourseProgress(selectedCourse) : 0;
+  // Estatísticas do curso atual
   const currentCourseStats = selectedCourse ? courseStats[selectedCourse] : null;
 
-  // Controle de vídeo
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const handleVideoProgress = () => {
-      if (videoRef.current && selectedLesson) {
-        const progress = (videoRef.current.currentTime / videoRef.current.duration) * 100;
-        setVideoProgress(progress);
-        
-        // Salvar progresso a cada 10 segundos
-        if (Math.floor(videoRef.current.currentTime) % 10 === 0) {
-          updateStudentProgress(selectedCourse, selectedLesson, {
-            watchTime: Math.floor(videoRef.current.currentTime)
-          }).catch(error => console.error('Erro ao salvar progresso:', error));
-        }
-      }
-    };
-
-    const video = videoRef.current;
-    if (video) {
-      video.addEventListener('timeupdate', handleVideoProgress);
-      video.addEventListener('ended', () => {
+  const onPlayerProgress = (state: { played: number; playedSeconds: number }) => {
+    setVideoProgress((state.played || 0) * 100);
+    setCurrentTime(state.playedSeconds || 0);
+    const dur = playerRef.current?.getDuration?.() || 0;
+    setDuration(dur);
+    if (selectedCourse && selectedLesson) {
+      if (Math.floor(state.playedSeconds) % 10 === 0) {
         updateStudentProgress(selectedCourse, selectedLesson, {
-          completed: true,
-          watchTime: Math.floor(video.duration)
-        }).catch(error => console.error('Erro ao marcar como concluído:', error));
-        setIsPlaying(false);
-      });
-      video.addEventListener('play', () => setIsPlaying(true));
-      video.addEventListener('pause', () => setIsPlaying(false));
-    }
-
-    return () => {
-      if (video) {
-        video.removeEventListener('timeupdate', handleVideoProgress);
-        video.removeEventListener('ended', () => {});
-        video.removeEventListener('play', () => {});
-        video.removeEventListener('pause', () => {});
+          watchTime: Math.floor(state.playedSeconds)
+        }).catch(error => console.error('Erro ao salvar progresso:', error));
       }
-    };
-  }, [selectedCourse, selectedLesson]);
+    }
+  };
 
   const handleLessonClick = async (courseId: string, lessonId: string) => {
     setSelectedCourse(courseId);
@@ -118,6 +127,10 @@ const MembersAreaPage: React.FC = () => {
     setShowVideoPlayer(true);
     setVideoProgress(0);
     setIsPlaying(false);
+    // Definir módulo selecionado com base na aula escolhida
+    const course = courses.find(c => c.id === courseId);
+    const moduleForLesson = course?.modules?.find(m => m.lessons.some(l => l.id.toString() === lessonId));
+    setSelectedModuleId(moduleForLesson?.id ?? null);
     
     // Marcar aula como iniciada
     if (courseId && lessonId) {
@@ -131,9 +144,9 @@ const MembersAreaPage: React.FC = () => {
 
   const handleBookmark = async (courseId: string, lessonId: string) => {
     const lesson = courseLessons.find(l => l.id.toString() === lessonId);
-    if (lesson && videoRef.current) {
+    if (lesson) {
       try {
-        await addBookmark(courseId, lessonId, videoRef.current.currentTime);
+        await addBookmark(courseId, lessonId, Math.floor(currentTime));
         // Recarregar bookmarks
         const updatedBookmarks = await getBookmarks();
         setBookmarks(updatedBookmarks);
@@ -144,19 +157,13 @@ const MembersAreaPage: React.FC = () => {
   };
 
   const handleVideoSeek = (position: number) => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = position;
+    if (playerRef.current) {
+      playerRef.current.seekTo(position, 'seconds');
     }
   };
 
   const togglePlayPause = () => {
-    if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
-      } else {
-        videoRef.current.play();
-      }
-    }
+    setIsPlaying(prev => !prev);
   };
 
   return (
@@ -238,7 +245,7 @@ const MembersAreaPage: React.FC = () => {
       {/* Conteúdo Principal */}
       <div className="max-w-7xl mx-auto px-4 py-6">
         {activeTab === 'courses' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
             {enrolledCourses.map((course) => (
               <div
                 key={course.id}
@@ -247,20 +254,23 @@ const MembersAreaPage: React.FC = () => {
               >
                 <div className="relative">
                   <img
-                    src={course.thumbnail}
+                    src={resolveCourseThumbnail(course)}
                     alt={course.title}
-                    className="w-full h-48 object-cover"
+                    className="w-full h-36 sm:h-44 md:h-48 object-cover"
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
                   />
                   <div className="absolute top-2 right-2 bg-green-500 text-white px-2 py-1 rounded-full text-xs font-bold">
                     NOVO
                   </div>
                 </div>
-                <div className="p-6">
+                <div className="p-4 md:p-6">
                   <h3 className="text-lg font-bold text-gray-900 mb-2">{course.title}</h3>
                   <p className="text-gray-600 text-sm mb-4 line-clamp-2">{course.description}</p>
                   
                   <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-4 text-sm text-gray-600">
+                    <div className="flex items-center gap-3 md:gap-4 text-sm text-gray-600">
                       <div className="flex items-center gap-1">
                         <Users size={16} />
                         <span>{course.students} alunos</span>
@@ -292,20 +302,20 @@ const MembersAreaPage: React.FC = () => {
         )}
 
         {activeTab === 'progress' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-xl shadow-lg p-6">
+          <div className="space-y-4 md:space-y-6">
+            <div className="bg-white rounded-xl shadow-lg p-4 md:p-6">
               <h2 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-3">
                 <TrendingUp size={28} className="text-[#25d366]" />
                 Meu Progresso
               </h2>
               
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
                 {enrolledCourses.map((course) => {
                   const stats = courseStats[course.id];
                   const progress = calculateCourseProgressSync(course.id);
                   
                   return (
-                    <div key={course.id} className="bg-gray-50 rounded-lg p-6">
+                    <div key={course.id} className="bg-gray-50 rounded-lg p-4 md:p-6">
                       <h3 className="font-bold text-gray-900 mb-4">{course.title}</h3>
                       
                       <div className="space-y-3">
@@ -425,6 +435,14 @@ const MembersAreaPage: React.FC = () => {
               {/* Header do Player */}
               <div className="bg-gray-900 text-white p-4 flex items-center justify-between">
                 <div className="flex items-center gap-4">
+                  {/* Botão para abrir drawer no mobile */}
+                  <button
+                    className="md:hidden flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition"
+                    onClick={() => setLessonDrawerOpen(true)}
+                  >
+                    <Menu size={18} />
+                    <span className="text-sm">Aulas</span>
+                  </button>
                   <h3 className="font-bold">{selectedCourseData?.title}</h3>
                   <span className="text-sm text-gray-300">
                     {courseLessons.find(l => l.id.toString() === selectedLesson)?.title}
@@ -444,11 +462,11 @@ const MembersAreaPage: React.FC = () => {
               
               {/* Conteúdo do Vídeo */}
               <div className="flex-1 flex">
-                {/* Lista de Aulas */}
-                <div className="w-80 bg-gray-100 p-4 overflow-y-auto">
-                  <h4 className="font-bold text-gray-900 mb-4">Aulas do Curso</h4>
+                {/* Lista de Aulas - fixa no desktop */}
+                <div className="hidden md:block w-80 bg-gray-100 p-4 overflow-y-auto">
+                  <h4 className="font-bold text-gray-900 mb-4">Aulas do Módulo</h4>
                   <div className="space-y-2">
-                    {courseLessons.map((lesson) => {
+                    {selectedModuleLessons.map((lesson) => {
                       const isCompleted = studentProgress.some(
                         p => p.courseId === selectedCourse && p.lessonId === lesson.id.toString() && p.completed
                       );
@@ -485,32 +503,104 @@ const MembersAreaPage: React.FC = () => {
                     })}
                   </div>
                 </div>
+
+                {/* Drawer Mobile de Aulas */}
+                {isLessonDrawerOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 bg-black/50 z-50 md:hidden"
+                      onClick={() => setLessonDrawerOpen(false)}
+                    />
+                    <div className="fixed left-0 top-0 bottom-0 w-11/12 max-w-[360px] bg-white z-50 shadow-xl md:hidden transform transition-transform">
+                      <div className="bg-gray-900 text-white p-4 flex items-center justify-between safe-area-top">
+                        <h4 className="font-bold">Aulas do Módulo</h4>
+                        <button onClick={() => setLessonDrawerOpen(false)} className="text-white/80 hover:text-white">✕</button>
+                      </div>
+                      <div className="p-4 overflow-y-auto h-full pb-24 safe-area-bottom">
+                        <div className="space-y-2">
+                          {selectedModuleLessons.map((lesson) => {
+                            const isCompleted = studentProgress.some(
+                              p => p.courseId === selectedCourse && p.lessonId === lesson.id.toString() && p.completed
+                            );
+                            const isCurrent = lesson.id.toString() === selectedLesson;
+                            return (
+                              <div
+                                key={lesson.id}
+                                className={`p-3 rounded cursor-pointer transition ${
+                                  isCurrent
+                                    ? 'bg-[#25d366] text-white'
+                                    : 'bg-gray-100 hover:bg-gray-200'
+                                }`}
+                                onClick={() => {
+                                  handleLessonClick(selectedCourse, lesson.id.toString());
+                                  setLessonDrawerOpen(false);
+                                }}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <div className="flex-1">
+                                    <p className={`font-medium ${isCurrent ? 'text-white' : 'text-gray-900'}`}>{lesson.title}</p>
+                                    {lesson.duration && (
+                                      <p className={`text-sm ${isCurrent ? 'text-white/80' : 'text-gray-600'}`}>
+                                        <Clock size={14} className="inline mr-1" />
+                                        {lesson.duration}
+                                      </p>
+                                    )}
+                                  </div>
+                                  {isCompleted && (<CheckCircle size={16} className="text-green-500" />)}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
                 
                 {/* Player de Vídeo */}
                 <div className="flex-1 bg-black flex flex-col">
                   <div className="relative flex-1">
-                    <video
-                      ref={videoRef}
-                      className="w-full h-full"
-                      src={getCleanVideoUrl(courseLessons.find(l => l.id.toString() === selectedLesson)?.videoUrl || '')}
-                      controls={false}
-                      autoPlay
-                    />
+                    {(() => {
+                      const lessonObj: any = selectedModuleLessons.find(l => l.id.toString() === selectedLesson) || {};
+                      if (lessonObj.embedHtml) {
+                        return <EmbedHtmlPlayer html={lessonObj.embedHtml} className="w-full h-full" />;
+                      }
+                      return (
+                        <Suspense fallback={<div className="text-white p-3">Carregando player...</div>}>
+                        <ReactPlayer
+                          ref={playerRef}
+                          url={lessonObj.videoUrl || ''}
+                          playing={isPlaying}
+                          controls={false}
+                          width="100%"
+                          height="100%"
+                          muted={isMuted}
+                          volume={1}
+                          onProgress={onPlayerProgress}
+                          onEnded={() => setIsPlaying(false)}
+                          config={{
+                            youtube: { playerVars: { rel: 0, modestbranding: 1, controls: 0, iv_load_policy: 3 } },
+                            file: { attributes: { controls: false } }
+                          }}
+                        />
+                        </Suspense>
+                      );
+                    })()}
                     
                     {/* Controles Customizados */}
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-black p-4">
                       <div className="flex items-center justify-between mb-4">
-                        <button
-                          onClick={() => {
-                            const prevLesson = courseLessons.findIndex(l => l.id.toString() === selectedLesson) - 1;
-                            if (prevLesson >= 0) {
-                              handleLessonClick(selectedCourse, courseLessons[prevLesson].id.toString());
-                            }
-                          }}
-                          className="text-white hover:text-gray-300 transition"
-                        >
-                          ◀
-                        </button>
+                          <button
+                            onClick={() => {
+                              const prevLesson = selectedModuleLessons.findIndex(l => l.id.toString() === selectedLesson) - 1;
+                              if (prevLesson >= 0) {
+                                handleLessonClick(selectedCourse, selectedModuleLessons[prevLesson].id.toString());
+                              }
+                            }}
+                            className="text-white hover:text-gray-300 transition"
+                          >
+                            ◀
+                          </button>
                         
                         <div className="flex items-center gap-4">
                           <button
@@ -521,14 +611,14 @@ const MembersAreaPage: React.FC = () => {
                           </button>
                           
                           <div className="text-white text-sm">
-                            {formatDuration(Math.floor(videoProgress * (videoRef.current?.duration || 0) / 100))} / {formatDuration(videoRef.current?.duration || 0)}
+                            {formatDuration(Math.floor(currentTime))} / {formatDuration(Math.floor(duration))}
                           </div>
                           
                           <button
                             onClick={() => {
-                              const nextLesson = courseLessons.findIndex(l => l.id.toString() === selectedLesson) + 1;
-                              if (nextLesson < courseLessons.length) {
-                                handleLessonClick(selectedCourse, courseLessons[nextLesson].id.toString());
+                              const nextLesson = selectedModuleLessons.findIndex(l => l.id.toString() === selectedLesson) + 1;
+                              if (nextLesson < selectedModuleLessons.length) {
+                                handleLessonClick(selectedCourse, selectedModuleLessons[nextLesson].id.toString());
                               }
                             }}
                             className="text-white hover:text-gray-300 transition"

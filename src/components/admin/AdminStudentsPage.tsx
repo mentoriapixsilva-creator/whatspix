@@ -1,18 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Users, Search, Filter, MoreVertical, Mail, Phone, Calendar, Plus, Edit, Trash2, X, Check } from 'lucide-react';
-
-interface Student {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  courses: number;
-  progress: number;
-  joinedAt: string;
-  status: 'active' | 'inactive' | 'suspended';
-}
+import { type Student } from '../../services/studentService';
+import { offerService, type Offer } from '../../services/offerService';
+import { studentOfferService, type AssignmentMap } from '../../services/studentOfferService';
+import { useAuth } from '../../contexts/AuthContext';
+import { auditService } from '../../services/auditService';
+import { logger } from '../../services/logger';
+import ConfirmModal from '../ConfirmModal';
+import { offersService, studentOffersService, profilesService } from '../../services/supabaseService';
+import { supabase } from '../../lib/supabase';
 
 export const AdminStudentsPage = () => {
+  const { user } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -23,48 +22,85 @@ export const AdminStudentsPage = () => {
     name: '',
     email: '',
     phone: '',
-    status: 'active' as 'active' | 'inactive' | 'suspended'
+    status: 'active' as 'active' | 'inactive' | 'suspended',
+    password: '',
+    offerIds: [] as string[]
   });
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [assignments, setAssignments] = useState<AssignmentMap>({});
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createSuccess, setCreateSuccess] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; title: string; message: string; onConfirm: () => void }>({ open: false, title: '', message: '', onConfirm: () => {} });
+  const [syncNotice, setSyncNotice] = useState<string>('');
 
   useEffect(() => {
-    // Mock data para demonstração
-    const mockStudents: Student[] = [
-      {
-        id: '1',
-        name: 'Maria Silva',
-        email: 'maria.silva@email.com',
-        phone: '(11) 98765-4321',
-        courses: 3,
-        progress: 75,
-        joinedAt: '2024-01-15',
-        status: 'active'
-      },
-      {
-        id: '2',
-        name: 'João Santos',
-        email: 'joao.santos@email.com',
-        phone: '(11) 91234-5678',
-        courses: 2,
-        progress: 45,
-        joinedAt: '2024-01-20',
-        status: 'active'
-      },
-      {
-        id: '3',
-        name: 'Ana Costa',
-        email: 'ana.costa@email.com',
-        phone: '(11) 99876-5432',
-        courses: 4,
-        progress: 90,
-        joinedAt: '2024-01-10',
-        status: 'active'
-      }
-    ];
+    const loadAsync = async () => {
+      setLoading(true);
+      try {
+        // Carregar alunos via Supabase (profiles)
+        const profs = await profilesService.getAll();
+        const mappedStudents: Student[] = (profs || []).map((p: any) => ({
+          id: p.id,
+          name: p.display_name || p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Usuário'),
+          email: p.email || p.username || '',
+          phone: p.phone || '',
+          status: (p.status || 'active') as 'active'|'inactive'|'suspended',
+          courses: 0,
+          progress: 0,
+          joinedAt: (p.created_at || new Date().toISOString()).split('T')[0],
+          passwordHash: '',
+        }));
+        setStudents(mappedStudents);
 
-    setTimeout(() => {
-      setStudents(mockStudents);
-      setLoading(false);
-    }, 1000);
+        // ofertas do Supabase com fallback
+        const rows = await offersService.getAll();
+        const mapped: Offer[] = (rows || []).map((r: any) => ({
+          id: r.id,
+          name: r.title || r.name,
+          description: r.description || '',
+          category: r.category || 'Geral',
+          botLink: r.bot_link || 'https://wa.me/',
+          conversionRate: r.conversion_rate || '0%',
+          status: r.active === false ? 'inactive' : 'active',
+          createdAt: (r.created_at || new Date().toISOString()).split('T')[0],
+          showTestButton: r.show_test_button ?? true,
+          testLink: r.test_link ?? 'https://app.botprooficial.com.br/',
+          _supabaseId: r.id,
+        }));
+        setOffers(mapped);
+
+        // atribuições do Supabase com fallback
+        const assignRows = await studentOffersService.getAssignments();
+        const map: AssignmentMap = {};
+        (assignRows || []).forEach((row: any) => {
+          const sid = row.user_id;
+          map[sid] = map[sid] || [];
+          map[sid].push(row.offer_id);
+        });
+        setAssignments(map);
+      } catch (e) {
+        console.warn('Falha ao carregar dados do Supabase:', e);
+        setStudents([]);
+        setOffers([] as Offer[]);
+        setAssignments({});
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadAsync();
+    const onAssignments = () => setAssignments(studentOfferService.loadAssignments());
+    const onStudents = () => {
+      setStudents(studentService.loadStudents());
+      setSyncNotice('Alterações enviadas; sincronização com Supabase em segundo plano.');
+      setTimeout(() => setSyncNotice(''), 3000);
+    };
+    window.addEventListener('assignmentsUpdated', onAssignments as EventListener);
+    window.addEventListener('studentsUpdated', onStudents as EventListener);
+    return () => {
+      window.removeEventListener('assignmentsUpdated', onAssignments as EventListener);
+      window.removeEventListener('studentsUpdated', onStudents as EventListener);
+    };
   }, []);
 
   const filteredStudents = students.filter(student =>
@@ -72,41 +108,285 @@ export const AdminStudentsPage = () => {
     student.email.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleCreateStudent = () => {
-    if (!formData.name || !formData.email) return;
+  const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const validatePassword = (password: string) => (
+    typeof password === 'string' && password.length >= 8 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password)
+  );
 
-    const newStudent: Student = {
-      id: Date.now().toString(),
-      ...formData,
-      courses: 0,
-      progress: 0,
-      joinedAt: new Date().toISOString().split('T')[0]
-    };
+  const handleCreateStudent = async () => {
+    setCreateError(null);
+    setCreateSuccess(null);
+    if (!formData.name || !formData.email || !formData.password) {
+      setCreateError('Preencha nome, email e senha.');
+      logger.log('warn', 'admin.createStudent', 'Form incompleto', { formData });
+      return;
+    }
+    if (!validateEmail(formData.email)) {
+      setCreateError('Email inválido.');
+      logger.log('warn', 'admin.createStudent', 'Email inválido', { email: formData.email });
+      return;
+    }
+    if (!validatePassword(formData.password)) {
+      setCreateError('Senha deve ter 8+ caracteres, maiúscula, minúscula, número e símbolo.');
+      logger.log('warn', 'admin.createStudent', 'Senha fraca', { passwordLen: formData.password.length });
+      return;
+    }
 
-    setStudents([...students, newStudent]);
-    setShowCreateModal(false);
-    setFormData({ name: '', email: '', phone: '', status: 'active' });
+    try {
+      setCreating(true);
+      const useMock = String(import.meta.env.VITE_USE_MOCK_SERVER || '').toLowerCase() === 'true';
+      const mockUrl = (import.meta.env.VITE_MOCK_SERVER_URL as string) || 'http://localhost:4000';
+      let newUserId: string | undefined;
+
+      if (useMock) {
+        try {
+          const resp = await fetch(`${mockUrl}/api/admin/create-student`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: formData.email,
+              password: formData.password,
+              name: formData.name,
+              phone: formData.phone,
+              actorId: user?.id || 'admin',
+            }),
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({ error: 'Falha na API mock' }));
+            throw new Error(err?.error || `Mock server error: ${resp.status}`);
+          }
+          const createdMock = await resp.json();
+          newUserId = createdMock?.id;
+        } catch (mockErr: any) {
+          logger.log('warn', 'admin.createStudent', 'Falha ao usar mock, tentando Edge', { message: mockErr?.message });
+        }
+      }
+
+      if (!newUserId) {
+        // Produção: chamar diretamente a URL da Edge Function para capturar o corpo de erro
+        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
+        const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+        };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        try {
+          const resp = await fetch(`${supabaseUrl}/functions/v1/create-student`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              email: formData.email,
+              password: formData.password,
+              name: formData.name,
+              phone: formData.phone,
+              actorId: user?.id || null,
+            }),
+          });
+          const payload = await resp.json().catch(() => ({} as any));
+          if (!resp.ok) {
+            const msg = payload?.error || `Falha na Edge (${resp.status})`;
+            auditService.log('admin_create_student_error', { userId: user?.id, notes: msg });
+            logger.log('error', 'admin.createStudent', 'Falha na criação via Edge', { error: msg, status: resp.status });
+            setCreateError(msg);
+            return;
+          }
+          newUserId = payload?.id;
+        } catch (edgeError: any) {
+          const msg = edgeError?.message || 'Falha ao chamar Edge Function';
+          auditService.log('admin_create_student_error', { userId: user?.id, notes: msg });
+          logger.log('error', 'admin.createStudent', 'Exceção ao chamar Edge', { error: msg });
+          setCreateError(msg);
+          return;
+        }
+      }
+
+      if (!newUserId) {
+        setCreateError('Falha ao criar aluno (ID não retornado)');
+        return;
+      }
+      auditService.log('admin_create_student', { userId: user?.id, notes: `Aluno ${formData.email} criado` });
+      logger.log('info', 'admin.createStudent', 'Aluno criado com sucesso', { userId: newUserId });
+      setCreateSuccess('Aluno criado com sucesso!');
+
+      // Atribuir ofertas se selecionadas
+      if (formData.offerIds.length > 0) {
+        await studentOfferService.setAssignments(newUserId, formData.offerIds, user?.id || 'admin');
+        const assignRows = await studentOffersService.getAssignments();
+        const map: AssignmentMap = {};
+        (assignRows || []).forEach((row: any) => {
+          const sid = row.user_id;
+          map[sid] = map[sid] || [];
+          map[sid].push(row.offer_id);
+        });
+        setAssignments(map);
+      }
+
+      // Recarregar lista de estudantes
+      const profs = await profilesService.getAll();
+      const mappedStudents: Student[] = (profs || []).map((p: any) => ({
+        id: p.id,
+        name: p.display_name || p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Usuário'),
+        email: p.email || p.username || '',
+        phone: p.phone || '',
+        status: (p.status || 'active') as 'active'|'inactive'|'suspended',
+        courses: 0,
+        progress: 0,
+        joinedAt: (p.created_at || new Date().toISOString()).split('T')[0],
+        passwordHash: '',
+      }));
+      setStudents(mappedStudents);
+
+      setTimeout(() => {
+        setShowCreateModal(false);
+        setFormData({ name: '', email: '', phone: '', status: 'active', password: '', offerIds: [] });
+        setCreateSuccess(null);
+      }, 800);
+    } catch (err: any) {
+      auditService.log('admin_create_student_error', { userId: user?.id, notes: err?.message });
+      logger.log('error', 'admin.createStudent', 'Exceção na criação', { message: err?.message, stack: err?.stack });
+      setCreateError(err?.message || 'Erro inesperado.');
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const handleEditStudent = () => {
-    if (!selectedStudent || !formData.name || !formData.email) return;
+  const handleEditStudent = async () => {
+    if (!selectedStudent || !formData.name) return;
+    // Atualiza somente campos existentes na tabela profiles
+    try {
+      await profilesService.updateProfile(selectedStudent.id, {
+        display_name: formData.name,
+      });
+    } catch (err: any) {
+      console.warn('Falha ao atualizar perfil (display_name):', err);
+    }
 
-    const updatedStudents = students.map(student =>
-      student.id === selectedStudent.id
-        ? { ...student, ...formData }
-        : student
-    );
+    // Se uma nova senha foi informada e é válida, atualiza via Mock Server ou Edge Function
+    try {
+      if (formData.password && validatePassword(formData.password)) {
+        const useMock = String(import.meta.env.VITE_USE_MOCK_SERVER || '').toLowerCase() === 'true';
+        const mockUrl = (import.meta.env.VITE_MOCK_SERVER_URL as string) || 'http://localhost:4000';
+        if (useMock) {
+          const resp = await fetch(`${mockUrl}/api/admin/update-student`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: selectedStudent.id, password: formData.password, name: formData.name, actorId: user?.id }),
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({ error: 'Falha ao atualizar via mock' }));
+            throw new Error(err?.error || `Mock server error: ${resp.status}`);
+          }
+        } else {
+          const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+          const { data: sessionData } = await supabase.auth.getSession();
+          const token = sessionData?.session?.access_token;
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'apikey': anonKey,
+          };
+          if (token) headers['Authorization'] = `Bearer ${token}`;
+          const { error: updErr } = await supabase.functions.invoke('update-student', {
+            body: { userId: selectedStudent.id, password: formData.password, name: formData.name, actorId: user?.id || null },
+            headers,
+          } as any);
+          if (updErr) {
+            throw new Error((updErr as any)?.message || 'Falha ao atualizar senha');
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn('Falha ao atualizar senha via Edge Function:', err?.message || err);
+    }
 
-    setStudents(updatedStudents);
+    // atualizar atribuições no Supabase
+    await studentOfferService.setAssignments(selectedStudent.id, formData.offerIds, user?.id || 'admin');
+    const assignRows = await studentOffersService.getAssignments();
+    const map: AssignmentMap = {};
+    (assignRows || []).forEach((row: any) => {
+      const sid = row.user_id;
+      map[sid] = map[sid] || [];
+      map[sid].push(row.offer_id);
+    });
+    setAssignments(map);
+
+    const profs = await profilesService.getAll();
+    const mappedStudents: Student[] = (profs || []).map((p: any) => ({
+      id: p.id,
+      name: p.display_name || p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Usuário'),
+      email: p.email || p.username || '',
+      phone: p.phone || '',
+      status: (p.status || 'active') as 'active'|'inactive'|'suspended',
+      courses: 0,
+      progress: 0,
+      joinedAt: (p.created_at || new Date().toISOString()).split('T')[0],
+      passwordHash: '',
+    }));
+    setStudents(mappedStudents);
     setShowEditModal(false);
     setSelectedStudent(null);
-    setFormData({ name: '', email: '', phone: '', status: 'active' });
+    setFormData({ name: '', email: '', phone: '', status: 'active', password: '', offerIds: [] });
   };
 
   const handleDeleteStudent = (studentId: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este aluno?')) {
-      setStudents(students.filter(student => student.id !== studentId));
-    }
+    setConfirmState({
+      open: true,
+      title: 'Excluir Aluno',
+      message: 'Tem certeza que deseja excluir este aluno? Esta operação é permanente e removerá o usuário e seus vínculos.',
+      onConfirm: () => {
+        setConfirmState({ ...confirmState, open: false });
+        (async () => {
+          try {
+            // Produção: chamar Edge Function diretamente
+            const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+            const { data: sessionData } = await supabase.auth.getSession();
+            const token = sessionData?.session?.access_token;
+            const headers: Record<string, string> = {
+              'Content-Type': 'application/json',
+              'apikey': anonKey,
+            };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+
+            const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
+            const resp = await fetch(`${supabaseUrl}/functions/v1/delete-student`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ userId: studentId, actorId: user?.id || null }),
+            });
+            const payload = await resp.json().catch(() => ({} as any));
+            if (!resp.ok) {
+              const msg = payload?.error || `Falha na Edge (${resp.status})`;
+              logger.log('error', 'admin.deleteStudent', 'Erro ao excluir aluno', { error: msg, status: resp.status });
+              setCreateError('Erro ao excluir aluno: ' + msg);
+              return;
+            }
+            auditService.log('admin_delete_student', { userId: user?.id, notes: `Aluno ${studentId} excluído (edge)` });
+            logger.log('info', 'admin.deleteStudent', 'Aluno excluído', { studentId });
+
+            // Recarregar lista de estudantes
+            const profs = await profilesService.getAll();
+            const mappedStudents: Student[] = (profs || []).map((p: any) => ({
+              id: p.id,
+              name: p.display_name || p.full_name || p.username || (p.email ? p.email.split('@')[0] : 'Usuário'),
+              email: p.email || p.username || '',
+              phone: p.phone || '',
+              status: (p.status || 'active') as 'active'|'inactive'|'suspended',
+              courses: 0,
+              progress: 0,
+              joinedAt: (p.created_at || new Date().toISOString()).split('T')[0],
+              passwordHash: '',
+            }));
+            setStudents(mappedStudents);
+          } catch (err: any) {
+            logger.log('error', 'admin.deleteStudent', 'Erro ao excluir aluno', { error: err?.message });
+            setCreateError('Erro ao excluir aluno: ' + (err?.message || 'Erro desconhecido'));
+          }
+        })();
+      }
+    });
   };
 
   const openEditModal = (student: Student) => {
@@ -115,7 +395,9 @@ export const AdminStudentsPage = () => {
       name: student.name,
       email: student.email,
       phone: student.phone,
-      status: student.status
+      status: student.status,
+      password: '',
+      offerIds: assignments[student.id] || []
     });
     setShowEditModal(true);
   };
@@ -130,6 +412,11 @@ export const AdminStudentsPage = () => {
 
   return (
     <div className="space-y-6">
+      {syncNotice && (
+        <div className="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-2 rounded">
+          {syncNotice}
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -145,48 +432,55 @@ export const AdminStudentsPage = () => {
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white rounded-xl shadow-lg p-6">
+      {/* Confirm Delete Modal */}
+      <ConfirmModal
+        open={confirmState.open}
+        title={confirmState.title}
+        message={confirmState.message}
+        onConfirm={confirmState.onConfirm}
+        onCancel={() => setConfirmState({ ...confirmState, open: false })}
+        confirmLabel="OK"
+        cancelLabel="Cancel"
+      />
+
+      {/* Stats (compact premium) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Users className="text-blue-600" size={24} />
-            <span className="text-sm font-medium text-green-600">+12%</span>
+            <Users className="text-blue-600" size={20} />
           </div>
           <h3 className="text-2xl font-bold text-gray-900">{students.length}</h3>
           <p className="text-gray-600 text-sm">Total de Alunos</p>
         </div>
-        <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Users className="text-green-600" size={24} />
-            <span className="text-sm font-medium text-green-600">+8%</span>
+            <Users className="text-green-600" size={20} />
           </div>
           <h3 className="text-2xl font-bold text-gray-900">
             {students.filter(s => s.status === 'active').length}
           </h3>
           <p className="text-gray-600 text-sm">Alunos Ativos</p>
         </div>
-        <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Users className="text-purple-600" size={24} />
-            <span className="text-sm font-medium text-orange-600">-2%</span>
+            <Users className="text-purple-600" size={20} />
           </div>
           <h3 className="text-2xl font-bold text-gray-900">
             {students.filter(s => s.status === 'inactive').length}
           </h3>
           <p className="text-gray-600 text-sm">Inativos</p>
         </div>
-        <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
           <div className="flex items-center justify-between mb-2">
-            <Users className="text-orange-600" size={24} />
-            <span className="text-sm font-medium text-green-600">+15%</span>
+            <Users className="text-orange-600" size={20} />
           </div>
-          <h3 className="text-2xl font-bold text-gray-900">68%</h3>
+          <h3 className="text-2xl font-bold text-gray-900">0%</h3>
           <p className="text-gray-600 text-sm">Progresso Médio</p>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-lg p-6">
+      {/* Filters (compact premium) */}
+      <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm p-4">
         <div className="flex flex-col md:flex-row gap-4">
           <div className="flex-1 relative">
             <Search size={20} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
@@ -195,27 +489,27 @@ export const AdminStudentsPage = () => {
               placeholder="Buscar alunos..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+              className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
             />
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+          <button className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition">
             <Filter size={20} />
             Filtros
           </button>
         </div>
       </div>
 
-      {/* Students Table */}
-      <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+      {/* Students Table (compact premium) */}
+      <div className="bg-white/95 rounded-lg border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
                 <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Aluno</th>
                 <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Contato</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Cursos</th>
-                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Progresso</th>
+                {/* Removido: Cursos e Progresso */}
                 <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Status</th>
+                <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Ofertas</th>
                 <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Data</th>
                 <th className="text-left py-3 px-6 text-sm font-medium text-gray-700">Ações</th>
               </tr>
@@ -248,18 +542,7 @@ export const AdminStudentsPage = () => {
                       </div>
                     </div>
                   </td>
-                  <td className="py-4 px-6 text-sm text-gray-700">{student.courses}</td>
-                  <td className="py-4 px-6">
-                    <div className="flex items-center gap-2">
-                      <div className="w-24 bg-gray-200 rounded-full h-2">
-                        <div
-                          className="bg-purple-600 h-2 rounded-full"
-                          style={{ width: `${student.progress}%` }}
-                        ></div>
-                      </div>
-                      <span className="text-sm text-gray-700">{student.progress}%</span>
-                    </div>
-                  </td>
+                  {/* Removido: Cursos e Progresso */}
                   <td className="py-4 px-6">
                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                       student.status === 'active' 
@@ -270,6 +553,9 @@ export const AdminStudentsPage = () => {
                     }`}>
                       {student.status === 'active' ? 'Ativo' : student.status === 'inactive' ? 'Inativo' : 'Suspenso'}
                     </span>
+                  </td>
+                  <td className="py-4 px-6 text-sm text-gray-700">
+                    {(assignments[student.id] || []).length} atribuída(s)
                   </td>
                   <td className="py-4 px-6 text-sm text-gray-700">
                     <div className="flex items-center gap-2">
@@ -289,7 +575,7 @@ export const AdminStudentsPage = () => {
                       <button
                         onClick={() => handleDeleteStudent(student.id)}
                         className="text-red-600 hover:text-red-800"
-                        title="Excluir"
+                        title="Inativar"
                       >
                         <Trash2 size={16} />
                       </button>
@@ -344,6 +630,16 @@ export const AdminStudentsPage = () => {
                 />
               </div>
               <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Senha</label>
+                <input
+                  type="password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Defina a senha do aluno"
+                />
+              </div>
+              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Telefone</label>
                 <input
                   type="tel"
@@ -365,6 +661,40 @@ export const AdminStudentsPage = () => {
                   <option value="suspended">Suspenso</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Atribuir Ofertas</label>
+                <div className="grid grid-cols-1 gap-2">
+                  {offers.length === 0 && (
+                    <p className="text-sm text-gray-500">Nenhuma oferta cadastrada. Crie ofertas em Admin &gt; Ofertas.</p>
+                  )}
+                  {offers.map(o => (
+                    <label key={o.id} className="flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={formData.offerIds.includes(o.id)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setFormData((prev) => ({
+                            ...prev,
+                            offerIds: checked
+                              ? [...prev.offerIds, o.id]
+                              : prev.offerIds.filter(id => id !== o.id)
+                          }));
+                        }}
+                      />
+                      {o.name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              {createError && (
+                <div className="p-3 rounded bg-red-50 text-red-700 text-sm">{createError}</div>
+              )}
+              {createSuccess && (
+                <div className="p-3 rounded bg-green-50 text-green-700 text-sm flex items-center gap-2">
+                  <Check size={16} /> {createSuccess}
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => setShowCreateModal(false)}
@@ -374,9 +704,10 @@ export const AdminStudentsPage = () => {
                 </button>
                 <button
                   onClick={handleCreateStudent}
-                  className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+                  disabled={creating}
+                  className={`px-4 py-2 rounded-lg transition text-white ${creating ? 'bg-gray-400' : 'bg-purple-600 hover:bg-purple-700'}`}
                 >
-                  Criar Aluno
+                  {creating ? 'Criando…' : 'Criar Aluno'}
                 </button>
               </div>
             </div>
@@ -419,6 +750,16 @@ export const AdminStudentsPage = () => {
                 />
               </div>
               <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Senha (opcional)</label>
+                <input
+                  type="password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-600 focus:border-transparent"
+                  placeholder="Defina uma nova senha"
+                />
+              </div>
+              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Telefone</label>
                 <input
                   type="tel"
@@ -439,6 +780,32 @@ export const AdminStudentsPage = () => {
                   <option value="inactive">Inativo</option>
                   <option value="suspended">Suspenso</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Atribuir Ofertas</label>
+                <div className="grid grid-cols-1 gap-2">
+                  {offers.length === 0 && (
+                    <p className="text-sm text-gray-500">Nenhuma oferta cadastrada. Crie ofertas em Admin &gt; Ofertas.</p>
+                  )}
+                  {offers.map(o => (
+                    <label key={o.id} className="flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={formData.offerIds.includes(o.id)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setFormData((prev) => ({
+                            ...prev,
+                            offerIds: checked
+                              ? [...prev.offerIds, o.id]
+                              : prev.offerIds.filter(id => id !== o.id)
+                          }));
+                        }}
+                      />
+                      {o.name}
+                    </label>
+                  ))}
+                </div>
               </div>
               <div className="flex justify-end gap-2">
                 <button
